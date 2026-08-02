@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RAG Business Hub — Rent a Grandson</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bitter:wght@600;700&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --rag-forest:#2C4A33; --rag-pine:#1A2E20; --rag-sage:#8BA888;
+  --rag-moss:#6B7B4A; --rag-tan:#D4C5A9; --rag-cream:#F5F1E8;
+  --rag-charcoal:#2E2A24; --rag-gray:#6B6357; --rag-white:#FFFFFF;
+  --rag-forest-10:#EAEFEB; --rag-sage-15:#E7EDE6; --rag-tan-30:#F2ECE0; --rag-moss-15:#ECEEE2;
+}
+*{box-sizing:border-box;}
+html,body{margin:0; padding:0;}
+body{
+  background:var(--rag-cream); color:var(--rag-charcoal);
+  font-family:'Source Sans 3','Segoe UI',sans-serif; line-height:1.6; font-size:16px;
+}
+h1,h2,h3{font-family:'Bitter',Georgia,serif; color:var(--rag-pine); line-height:1.2;}
+button{font-family:'Source Sans 3',sans-serif; cursor:pointer;}
+
+/* ---------- Header ---------- */
+.topbar{
+  background:var(--rag-forest); padding:18px 24px;
+  display:flex; align-items:center; gap:18px; flex-wrap:wrap;
+}
+.topbar img{height:52px; background:var(--rag-white); border-radius:8px; padding:4px;}
+.topbar .t-title{flex:1; min-width:200px;}
+.topbar .eyebrow{font-size:11px; font-weight:600; letter-spacing:2px; text-transform:uppercase; color:var(--rag-sage); margin:0;}
+.topbar h1{font-size:26px; color:var(--rag-white); margin:0; font-weight:700;}
+.topbar .t-actions{display:flex; gap:10px; align-items:center;}
+.btn-ghost{
+  background:transparent; color:var(--rag-white); border:1.5px solid rgba(255,255,255,0.45);
+  font-weight:600; font-size:14px; padding:8px 16px; border-radius:8px;
+}
+.btn-ghost:hover{border-color:#fff;}
+.sync-dot{font-size:12px; color:var(--rag-sage);}
+
+/* ---------- Tabs ---------- */
+.tabs{
+  display:flex; gap:6px; padding:14px 24px 0; flex-wrap:wrap;
+  background:var(--rag-forest);
+}
+.tab{
+  background:rgba(255,255,255,0.12); color:var(--rag-white); border:none;
+  font-weight:600; font-size:14px; padding:10px 18px;
+  border-radius:10px 10px 0 0; position:relative;
+}
+.tab:hover{background:rgba(255,255,255,0.2);}
+.tab.active{background:var(--rag-cream); color:var(--rag-pine);}
+.tab .badge{
+  display:inline-block; min-width:20px; padding:0 6px; margin-left:6px;
+  background:var(--rag-tan); color:var(--rag-pine); border-radius:20px;
+  font-size:12px; font-weight:600; line-height:20px;
+}
+.tab.active .badge{background:var(--rag-moss); color:#fff;}
+
+/* ---------- Layout ---------- */
+.page{max-width:1240px; margin:0 auto; padding:26px 20px 80px;}
+.panel{display:none;}
+.panel.active{display:block;}
+.section-eyebrow{
+  font-size:12px; font-weight:600; letter-spacing:2px; text-transform:uppercase;
+  color:var(--rag-moss); margin:0 0 6px;
+}
+.section-title{font-size:28px; margin:0 0 18px; font-weight:700;}
+
+/* ---------- Cards / stats ---------- */
+.stat-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:14px; margin-bottom:26px;}
+.stat{
+  background:var(--rag-white); border:1px solid #E2DCCF; border-radius:12px; padding:18px 20px;
+  border-top:4px solid var(--rag-moss);
+}
+.stat .num{font-family:'Bitter',Georgia,serif; font-size:32px; font-weight:700; color:var(--rag-forest);}
+.stat .lbl{font-size:13px; color:var(--rag-gray); font-weight:600;}
+.stat.money{border-top-color:var(--rag-tan);}
+.card{
+  background:var(--rag-white); border:1px solid #E2DCCF; border-radius:12px;
+  padding:22px 24px; margin-bottom:16px;
+}
+.card h3{margin:0 0 12px; font-size:20px;}
+
+/* ---------- Job list rows ---------- */
+.job-row{
+  background:var(--rag-white); border:1px solid #E2DCCF; border-radius:12px;
+  padding:16px 20px; margin-bottom:12px; cursor:pointer;
+  display:flex; gap:14px; align-items:center; flex-wrap:wrap;
+  transition:box-shadow .15s, border-color .15s;
+}
+.job-row:hover{border-color:var(--rag-moss); box-shadow:0 2px 10px rgba(44,74,51,0.10);}
+.job-main{flex:1; min-width:220px;}
+.job-name{font-family:'Bitter',Georgia,serif; font-weight:600; font-size:17px; color:var(--rag-pine);}
+.job-sub{font-size:13.5px; color:var(--rag-gray);}
+.job-meta{text-align:right; min-width:120px;}
+.job-price{font-family:'Bitter',Georgia,serif; font-weight:700; font-size:17px; color:var(--rag-forest);}
+.job-date{font-size:12.5px; color:var(--rag-gray);}
+.pill{
+  display:inline-block; padding:3px 12px; border-radius:20px;
+  font-size:12px; font-weight:600; white-space:nowrap;
+}
+.pill.new{background:var(--rag-tan); color:var(--rag-pine);}
+.pill.quoted{background:var(--rag-sage-15); color:var(--rag-moss); border:1px solid var(--rag-sage);}
+.pill.approved,.pill.scheduled{background:var(--rag-moss-15); color:var(--rag-moss); border:1px solid var(--rag-moss);}
+.pill.in_progress{background:var(--rag-forest); color:#fff;}
+.pill.awaiting_payment{background:#F3E7C9; color:#7A5C12; border:1px solid #D8B95E;}
+.pill.paid{background:var(--rag-forest-10); color:var(--rag-forest); border:1px solid var(--rag-forest);}
+.pill.archived{background:#EAE7E1; color:var(--rag-gray);}
+.pill.declined{background:#F7E7E5; color:#8a2f2f;}
+.photo-flag{font-size:12.5px; color:var(--rag-moss); font-weight:600;}
+
+/* ---------- Kanban board ---------- */
+.board{display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:16px;}
+.col{background:var(--rag-tan-30); border:1px solid #E2DCCF; border-radius:12px; padding:14px;}
+.col h3{
+  font-size:15px; letter-spacing:1px; text-transform:uppercase; color:var(--rag-gray);
+  font-family:'Source Sans 3',sans-serif; font-weight:600; margin:2px 4px 12px;
+}
+.kcard{
+  background:var(--rag-white); border:1px solid #E2DCCF; border-radius:10px;
+  padding:14px 16px; margin-bottom:10px; cursor:pointer; transition:box-shadow .15s;
+}
+.kcard:hover{box-shadow:0 2px 10px rgba(44,74,51,0.12);}
+.kcard .kn{font-family:'Bitter',Georgia,serif; font-weight:600; font-size:16px; color:var(--rag-pine);}
+.kcard .ks{font-size:13px; color:var(--rag-gray); margin:2px 0 8px;}
+.kcard .kf{display:flex; justify-content:space-between; align-items:center; gap:8px;}
+.kcard .kf .kp{font-weight:700; color:var(--rag-forest);}
+.btn-mini{
+  background:var(--rag-tan); color:var(--rag-pine); border:none; font-weight:600;
+  font-size:12.5px; padding:6px 12px; border-radius:8px;
+}
+.btn-mini:hover{background:#c9b895;}
+.empty-col{font-size:13.5px; color:var(--rag-gray); padding:8px 6px; font-style:italic;}
+
+/* ---------- Buttons ---------- */
+.btn{
+  background:var(--rag-forest); color:#fff; border:none; font-weight:600;
+  font-size:15px; padding:12px 26px; border-radius:8px;
+}
+.btn:hover{background:var(--rag-pine);}
+.btn:disabled{opacity:.6; cursor:not-allowed;}
+.btn-2{
+  background:var(--rag-tan); color:var(--rag-pine); border:none; font-weight:600;
+  font-size:15px; padding:12px 26px; border-radius:8px;
+}
+.btn-2:hover{background:#c9b895;}
+.btn-o{
+  background:transparent; color:var(--rag-forest); border:1.5px solid var(--rag-forest);
+  font-weight:600; font-size:15px; padding:11px 26px; border-radius:8px;
+}
+.btn-o:hover{background:var(--rag-forest-10);}
+.btn-danger{
+  background:transparent; color:#8a2f2f; border:1.5px solid #c9a09a;
+  font-weight:600; font-size:14px; padding:11px 20px; border-radius:8px;
+}
+.btn-danger:hover{background:#F7E7E5;}
+
+/* ---------- Forms ---------- */
+.f-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:14px;}
+.f{margin-bottom:6px;}
+.f label{display:block; font-weight:600; font-size:13px; margin-bottom:5px; color:var(--rag-pine);}
+.f input,.f select,.f textarea{
+  width:100%; font-family:inherit; font-size:15px; color:var(--rag-charcoal);
+  padding:10px 12px; border:1px solid #CFC8B8; border-radius:8px; background:#fff; outline:none;
+}
+.f input:focus,.f select:focus,.f textarea:focus{border-color:var(--rag-moss); box-shadow:0 0 0 3px rgba(107,123,74,0.18);}
+.f textarea{resize:vertical; min-height:80px;}
+.f .hint{font-size:12.5px; color:var(--rag-gray); margin-top:3px;}
+.search-bar{
+  width:100%; max-width:420px; font-family:inherit; font-size:15px;
+  padding:11px 14px; border:1px solid #CFC8B8; border-radius:8px; margin-bottom:18px;
+  background:#fff; outline:none;
+}
+.search-bar:focus{border-color:var(--rag-moss); box-shadow:0 0 0 3px rgba(107,123,74,0.18);}
+
+/* ---------- Tables ---------- */
+.tbl-wrap{overflow-x:auto; background:#fff; border:1px solid #E2DCCF; border-radius:12px;}
+table{border-collapse:collapse; width:100%; font-size:14.5px;}
+th{
+  background:var(--rag-forest); color:#fff; text-align:left; padding:11px 14px;
+  font-weight:600; font-size:13px; letter-spacing:.5px; white-space:nowrap;
+}
+td{padding:10px 14px; border-top:1px solid #EEE9DD; vertical-align:top;}
+tr:nth-child(even) td{background:var(--rag-tan-30);}
+tr.clickable{cursor:pointer;}
+tr.clickable:hover td{background:var(--rag-forest-10);}
+
+/* ---------- Modal ---------- */
+.overlay{
+  display:none; position:fixed; inset:0; background:rgba(26,46,32,0.55);
+  z-index:50; padding:24px 12px; overflow-y:auto;
+}
+.overlay.open{display:block;}
+.modal{
+  max-width:860px; margin:0 auto; background:var(--rag-cream);
+  border-radius:14px; overflow:hidden;
+}
+.modal-head{
+  background:var(--rag-forest); padding:20px 26px;
+  display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+}
+.modal-head h2{color:#fff; margin:0; font-size:23px; flex:1; min-width:180px;}
+.modal-head .close{
+  background:rgba(255,255,255,0.15); border:none; color:#fff; font-size:20px;
+  width:36px; height:36px; border-radius:8px; line-height:1;
+}
+.modal-body{padding:22px 26px 28px;}
+.m-section{
+  background:#fff; border:1px solid #E2DCCF; border-radius:12px;
+  padding:18px 20px; margin-bottom:16px;
+}
+.m-section h3{margin:0 0 12px; font-size:18px; display:flex; align-items:center; gap:8px;}
+.m-section h3 .tag{
+  font-family:'Source Sans 3',sans-serif; font-size:11px; letter-spacing:1.5px;
+  text-transform:uppercase; color:var(--rag-moss); font-weight:600;
+}
+.kv{display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:8px 20px; font-size:14.5px;}
+.kv b{color:var(--rag-pine);}
+.kv .full{grid-column:1/-1;}
+.photo-grid{display:flex; flex-wrap:wrap; gap:10px; margin-top:10px;}
+.photo-grid a{display:block; width:96px; height:96px; border-radius:8px; overflow:hidden; border:1px solid #CFC8B8;}
+.photo-grid img{width:100%; height:100%; object-fit:cover; display:block;}
+.calc-line{
+  background:var(--rag-forest-10); border-left:4px solid var(--rag-forest);
+  padding:10px 14px; border-radius:8px; font-size:15px; margin-top:10px;
+}
+.calc-line b{font-family:'Bitter',Georgia,serif; font-size:18px; color:var(--rag-forest);}
+.warn-line{
+  background:#F7E7E5; border-left:4px solid #B23B3B; color:#5a1f1f;
+  padding:10px 14px; border-radius:8px; font-size:14px; margin-top:10px;
+}
+.action-bar{display:flex; gap:10px; flex-wrap:wrap; margin-top:6px;}
+
+/* ---------- Docs modal ---------- */
+.doc-box{width:100%; min-height:260px; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:13px;
+  padding:12px 14px; border:1px solid #CFC8B8; border-radius:8px; background:#fff; color:var(--rag-charcoal);}
+.doc-actions{display:flex; gap:8px; flex-wrap:wrap; margin:8px 0 20px;}
+
+/* ---------- PIN gate ---------- */
+#pinGate{
+  position:fixed; inset:0; background:var(--rag-forest); z-index:100;
+  display:flex; align-items:center; justify-content:center; padding:20px;
+}
+.pin-card{background:var(--rag-cream); border-radius:14px; padding:38px 34px; max-width:400px; width:100%; text-align:center;}
+.pin-card img{height:70px; margin-bottom:14px;}
+.pin-card h2{margin:0 0 6px; font-size:24px;}
+.pin-card p{font-size:14px; color:var(--rag-gray); margin:0 0 18px;}
+.pin-card input{
+  width:100%; text-align:center; font-size:22px; letter-spacing:6px; font-weight:600;
+  padding:12px; border:1px solid #CFC8B8; border-radius:8px; outline:none; margin-bottom:14px;
+}
+.pin-card input:focus{border-color:var(--rag-moss); box-shadow:0 0 0 3px rgba(107,123,74,0.18);}
+.pin-err{color:#B23B3B; font-size:13.5px; margin-top:10px; display:none;}
+
+/* ---------- Toast ---------- */
+#toast{
+  position:fixed; bottom:24px; left:50%; transform:translateX(-50%);
+  background:var(--rag-pine); color:#fff; padding:12px 22px; border-radius:10px;
+  font-size:14.5px; font-weight:600; display:none; z-index:200; max-width:90vw;
+}
+.foot{text-align:center; font-size:13px; color:var(--rag-gray); padding:10px 0 30px;}
+@media (max-width:640px){
+  .topbar h1{font-size:21px;}
+  .modal-body{padding:16px 14px 22px;}
+  .job-meta{text-align:left; width:100%;}
+}
+</style>
+</head>
+<body>
+
+<!-- PIN gate -->
+<div id="pinGate">
+  <div class="pin-card">
+    <img src="https://raw.githubusercontent.com/JustinTrolle/RAG-Images/58acd97288640f23ca49c9949814a5c84b2bf5c6/RAG_logo_green_transparent.png" alt="Rent a Grandson">
+    <h2>RAG Business Hub</h2>
+    <p>Team access only — enter the team PIN to open the dashboard.</p>
+    <input type="password" id="pinInput" inputmode="numeric" autocomplete="off" placeholder="••••">
+    <button class="btn" style="width:100%;" onclick="checkPin()">Open Dashboard</button>
+    <div class="pin-err" id="pinErr">That's not it — try again.</div>
+  </div>
+</div>
+
+<!-- Header -->
+<div class="topbar">
+  <img src="https://raw.githubusercontent.com/JustinTrolle/RAG-Images/58acd97288640f23ca49c9949814a5c84b2bf5c6/RAG_logo_green_transparent.png" alt="Rent a Grandson logo">
+  <div class="t-title">
+    <p class="eyebrow">Rent a Grandson · Business Hub</p>
+    <h1>Jobs, Quotes &amp; Money</h1>
+  </div>
+  <div class="t-actions">
+    <span class="sync-dot" id="syncDot">Loading…</span>
+    <button class="btn-ghost" onclick="loadAll(true)">↻ Refresh</button>
+  </div>
+</div>
+
+<!-- Tabs -->
+<div class="tabs">
+  <button class="tab active" data-tab="overview" onclick="setTab('overview')">Overview</button>
+  <button class="tab" data-tab="quotes" onclick="setTab('quotes')">Quote Requests <span class="badge" id="bQuotes">0</span></button>
+  <button class="tab" data-tab="board" onclick="setTab('board')">Jobs Board <span class="badge" id="bBoard">0</span></button>
+  <button class="tab" data-tab="archive" onclick="setTab('archive')">Archive</button>
+  <button class="tab" data-tab="marketing" onclick="setTab('marketing')">Marketing List</button>
+  <button class="tab" data-tab="contractors" onclick="setTab('contractors')">Contractors</button>
+</div>
+
+<div class="page">
+
+  <!-- OVERVIEW -->
+  <div class="panel active" id="panel-overview">
+    <p class="section-eyebrow">At a glance</p>
+    <h2 class="section-title">How's Business?</h2>
+    <div class="stat-grid" id="statGrid"></div>
+    <div class="card">
+      <h3>Recent Activity</h3>
+      <div id="recentList"></div>
+    </div>
+  </div>
+
+  <!-- QUOTES -->
+  <div class="panel" id="panel-quotes">
+    <p class="section-eyebrow">Step 1 · Review &amp; price</p>
+    <h2 class="section-title">Quote Requests</h2>
+    <p style="max-width:660px; color:var(--rag-gray); margin-top:-8px;">New requests from the website land here. Open one to review the details and photos, price it up, generate the quote email &amp; invoice, and approve it onto the Jobs Board.</p>
+    <div id="quoteList"></div>
+  </div>
+
+  <!-- BOARD -->
+  <div class="panel" id="panel-board">
+    <p class="section-eyebrow">Step 2 · Schedule, work, get paid</p>
+    <h2 class="section-title">Jobs Board</h2>
+    <div class="board">
+      <div class="col"><h3>Scheduled</h3><div id="colScheduled"></div></div>
+      <div class="col"><h3>In Progress</h3><div id="colProgress"></div></div>
+      <div class="col"><h3>Awaiting Payment</h3><div id="colPayment"></div></div>
+    </div>
+  </div>
+
+  <!-- ARCHIVE -->
+  <div class="panel" id="panel-archive">
+    <p class="section-eyebrow">Step 3 · Done &amp; dusted</p>
+    <h2 class="section-title">Archived Jobs</h2>
+    <input class="search-bar" id="archSearch" placeholder="Search name, address, service, job #…" oninput="renderArchive()">
+    <div id="archList"></div>
+  </div>
+
+  <!-- MARKETING -->
+  <div class="panel" id="panel-marketing">
+    <p class="section-eyebrow">Your neighbors list</p>
+    <h2 class="section-title">Marketing List</h2>
+    <p style="max-width:660px; color:var(--rag-gray); margin-top:-8px;">Every client is added here automatically when their job is paid and archived. Search it, or export it as a CSV for mailings and flyers.</p>
+    <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
+      <input class="search-bar" id="mktSearch" style="margin-bottom:0;" placeholder="Search name, city, zip, service…" oninput="renderMarketing()">
+      <button class="btn-2" onclick="exportMarketingCSV()">⬇ Export CSV</button>
+    </div>
+    <div style="height:18px;"></div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr>
+          <th>Client</th><th>Phone</th><th>Email</th><th>Address</th><th>City</th><th>Zip</th>
+          <th>Jobs</th><th>Total Spent</th><th>Services</th><th>Last Job</th>
+        </tr></thead>
+        <tbody id="mktBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- CONTRACTORS -->
+  <div class="panel" id="panel-contractors">
+    <p class="section-eyebrow">The crew</p>
+    <h2 class="section-title">Contractors</h2>
+    <div class="card">
+      <h3>Add a Contractor</h3>
+      <div class="f-grid">
+        <div class="f"><label>Name</label><input id="cName"></div>
+        <div class="f"><label>Phone</label><input id="cPhone"></div>
+        <div class="f"><label>Email</label><input id="cEmail"></div>
+        <div class="f"><label>Default rate ($/hr)</label><input id="cRate" type="number" step="0.5"></div>
+      </div>
+      <div class="f" style="margin-top:10px;"><label>Notes</label><input id="cNotes" placeholder="e.g. has own mower, weekends only"></div>
+      <div style="margin-top:12px;"><button class="btn" onclick="addContractor()">Add Contractor</button></div>
+    </div>
+    <div id="contractorList"></div>
+  </div>
+
+</div>
+
+<!-- JOB MODAL -->
+<div class="overlay" id="jobOverlay">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="jmTitle">Job</h2>
+      <span class="pill" id="jmPill"></span>
+      <button class="close" onclick="closeJob()">×</button>
+    </div>
+    <div class="modal-body" id="jmBody"></div>
+  </div>
+</div>
+
+<!-- DOCS MODAL -->
+<div class="overlay" id="docOverlay">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="docTitle">Quote Documents</h2>
+      <button class="close" onclick="document.getElementById('docOverlay').classList.remove('open')">×</button>
+    </div>
+    <div class="modal-body" id="docBody"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<p class="foot">Rent a Grandson · Locally owned · Colorado Springs</p>
+
+<script>
+// ================================================================
+// CONFIG — edit these to suit
+// ================================================================
+const SUPA_URL = "https://vzwpdsnxstazpfukdbak.supabase.co";
+const SUPA_KEY = "sb_publishable_boHol6--f9_CgCSq1jyaSg_OuI42zyv";
+const TEAM_PIN = "1817";
+const BIZ = {
+  name:  "Rent a Grandson",
+  tagline: "Your friendly neighborhood helper",
+  phone: "719-367-6637",
+  email: "contact.ragbusiness@gmail.com",
+  area:  "Colorado Springs, CO",
+  payTo: "Payment accepted by cash, check, Venmo, or Zelle."  // <-- update
+};
+
+// ================================================================
+// STATE + HELPERS
+// ================================================================
+const S = { jobs:[], contractors:[], marketing:[], tab:'overview', currentId:null };
+const ACTIVE_BOARD = ['approved','scheduled','in_progress','awaiting_payment'];
+const STATUS_LABEL = {
+  new:'New Request', quoted:'Quote Sent', approved:'Approved', scheduled:'Scheduled',
+  in_progress:'In Progress', awaiting_payment:'Awaiting Payment', paid:'Paid',
+  archived:'Archived', declined:'Declined'
+};
+
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function money(n){ if(n==null||n==='') return '—'; return '$' + Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function num(v){ const n = parseFloat(v); return isNaN(n) ? 0 : n; }
+function fdate(d){ if(!d) return '—'; const dt = new Date(d); return dt.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}); }
+function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.style.display='block'; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display='none',2600); }
+function pillHtml(st){ return '<span class="pill '+esc(st)+'">'+esc(STATUS_LABEL[st]||st)+'</span>'; }
+
+async function api(path, opts){
+  opts = opts || {};
+  const res = await fetch(SUPA_URL + '/rest/v1/' + path, {
+    method: opts.method || 'GET',
+    headers: Object.assign({
+      'apikey': SUPA_KEY,
+      'Authorization': 'Bearer ' + SUPA_KEY,
+      'Content-Type': 'application/json',
+      'Prefer': 'return=representation'
+    }, opts.headers || {}),
+    body: opts.body ? JSON.stringify(opts.body) : undefined
+  });
+  if (!res.ok){ throw new Error('API ' + res.status + ': ' + (await res.text()).slice(0,200)); }
+  const txt = await res.text();
+  return txt ? JSON.parse(txt) : null;
+}
+
+// ================================================================
+// PIN GATE
+// ================================================================
+function checkPin(){
+  const v = document.getElementById('pinInput').value.trim();
+  if (v === TEAM_PIN){
+    document.getElementById('pinGate').style.display = 'none';
+    loadAll(true);
+  } else {
+    document.getElementById('pinErr').style.display = 'block';
+  }
+}
+document.getElementById('pinInput').addEventListener('keydown', e => { if(e.key==='Enter') checkPin(); });
+
+// ================================================================
+// DATA LOAD
+// ================================================================
+async function loadAll(showMsg){
+  try{
+    document.getElementById('syncDot').textContent = 'Syncing…';
+    const [jobs, contractors, marketing] = await Promise.all([
+      api('rag_jobs?select=*&order=submitted_at.desc'),
+      api('rag_contractors?select=*&order=name.asc'),
+      api('rag_marketing_list?select=*&order=updated_at.desc')
+    ]);
+    S.jobs = jobs || []; S.contractors = contractors || []; S.marketing = marketing || [];
+    renderAll();
+    document.getElementById('syncDot').textContent = 'Synced ' + new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+    if (showMsg === true) toast('Up to date');
+  }catch(err){
+    console.error(err);
+    document.getElementById('syncDot').textContent = 'Offline';
+    if (showMsg === true) toast('Could not reach the database');
+  }
+}
+// gentle background refresh (pauses while a job is open so edits aren't disturbed)
+setInterval(() => {
+  if (document.visibilityState === 'visible' && !document.getElementById('jobOverlay').classList.contains('open')){
+    loadAll(false);
+  }
+}, 45000);
+
+// ================================================================
+// TABS + RENDER
+// ================================================================
+function setTab(t){
+  S.tab = t;
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab===t));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id==='panel-'+t));
+}
+
+function renderAll(){
+  renderOverview(); renderQuotes(); renderBoard(); renderArchive(); renderMarketing(); renderContractors();
+  const nQuotes = S.jobs.filter(j=>['new','quoted'].includes(j.status)).length;
+  const nBoard  = S.jobs.filter(j=>ACTIVE_BOARD.includes(j.status)).length;
+  document.getElementById('bQuotes').textContent = nQuotes;
+  document.getElementById('bBoard').textContent  = nBoard;
+}
+
+// ---------------- Overview ----------------
+function renderOverview(){
+  const j = S.jobs;
+  const now = new Date(); const mo = now.getMonth(), yr = now.getFullYear();
+  const inMonth = d => { if(!d) return false; const x=new Date(d); return x.getMonth()===mo && x.getFullYear()===yr; };
+  const paidJobs = j.filter(x=>['paid','archived'].includes(x.status));
+  const collectedMonth = paidJobs.filter(x=>inMonth(x.paid_at)).reduce((s,x)=>s+num(x.total_payment),0);
+  const ragMonth = paidJobs.filter(x=>inMonth(x.paid_at)).reduce((s,x)=>s+num(x.rag_amount),0);
+  const collectedAll = paidJobs.reduce((s,x)=>s+num(x.total_payment),0);
+  const ragAll = paidJobs.reduce((s,x)=>s+num(x.rag_amount),0);
+  const stats = [
+    {n: j.filter(x=>x.status==='new').length, l:'New Requests'},
+    {n: j.filter(x=>x.status==='quoted').length, l:'Quotes Out'},
+    {n: j.filter(x=>['approved','scheduled'].includes(x.status)).length, l:'Scheduled'},
+    {n: j.filter(x=>x.status==='in_progress').length, l:'In Progress'},
+    {n: j.filter(x=>x.status==='awaiting_payment').length, l:'Awaiting Payment'},
+    {n: money(collectedMonth), l:'Collected This Month', m:1},
+    {n: money(ragMonth), l:'RAG Keeps This Month', m:1},
+    {n: money(collectedAll), l:'Collected All Time', m:1},
+    {n: money(ragAll), l:'RAG Keeps All Time', m:1},
+    {n: S.marketing.length, l:'Clients on Marketing List'}
+  ];
+  document.getElementById('statGrid').innerHTML = stats.map(s =>
+    '<div class="stat'+(s.m?' money':'')+'"><div class="num">'+s.n+'</div><div class="lbl">'+s.l+'</div></div>'
+  ).join('');
+
+  const recent = j.slice().sort((a,b)=>new Date(b.updated_at)-new Date(a.updated_at)).slice(0,8);
+  document.getElementById('recentList').innerHTML = recent.length ? recent.map(x =>
+    '<div class="job-row" onclick="openJob(\''+x.id+'\')">'+
+      '<div class="job-main"><div class="job-name">'+esc(x.client_name||'Unnamed')+'</div>'+
+      '<div class="job-sub">'+esc(x.service_type||'')+(x.city?' · '+esc(x.city):'')+'</div></div>'+
+      pillHtml(x.status)+
+      '<div class="job-meta"><div class="job-price">'+money(x.quote_total)+'</div>'+
+      '<div class="job-date">'+fdate(x.updated_at)+'</div></div>'+
+    '</div>').join('') : '<p style="color:var(--rag-gray);">Nothing yet — new quote requests will show up here.</p>';
+}
+
+// ---------------- Quotes list ----------------
+function renderQuotes(){
+  const list = S.jobs.filter(j=>['new','quoted'].includes(j.status));
+  document.getElementById('quoteList').innerHTML = list.length ? list.map(x =>
+    '<div class="job-row" onclick="openJob(\''+x.id+'\')">'+
+      '<div class="job-main"><div class="job-name">'+esc(x.client_name||'Unnamed')+'</div>'+
+      '<div class="job-sub">'+esc(x.service_type||'—')+' · '+esc(x.city||'')+' · needs it: '+esc(x.timeline||'—')+
+      ((x.photo_urls&&x.photo_urls.length)?' · <span class="photo-flag">📷 '+x.photo_urls.length+' photo'+(x.photo_urls.length>1?'s':'')+'</span>':'')+'</div></div>'+
+      pillHtml(x.status)+
+      '<div class="job-meta"><div class="job-price">'+money(x.quote_total)+'</div>'+
+      '<div class="job-date">'+fdate(x.submitted_at)+'</div></div>'+
+    '</div>').join('') : '<div class="card"><p style="margin:0;color:var(--rag-gray);">No open quote requests right now. New ones from the website will appear here automatically.</p></div>';
+}
+
+// ---------------- Jobs board ----------------
+function kcard(x, btnLabel, btnAction){
+  const btn = btnLabel ? '<button class="btn-mini" onclick="event.stopPropagation();'+btnAction+'(\''+x.id+'\')">'+btnLabel+'</button>' : '';
+  return '<div class="kcard" onclick="openJob(\''+x.id+'\')">'+
+    '<div class="kn">'+esc(x.client_name||'Unnamed')+(x.job_number?' <span style="font-size:12px;color:var(--rag-gray);font-family:\'Source Sans 3\';">'+esc(x.job_number)+'</span>':'')+'</div>'+
+    '<div class="ks">'+esc(x.service_type||'—')+(x.city?' · '+esc(x.city):'')+
+    (x.contractor_name?'<br>👷 '+esc(x.contractor_name):'<br><span style="color:#8a2f2f;">No contractor assigned</span>')+
+    (x.scheduled_date?' · 📅 '+fdate(x.scheduled_date):'')+'</div>'+
+    '<div class="kf"><span class="kp">'+money(x.quote_total)+'</span>'+btn+'</div></div>';
+}
+function renderBoard(){
+  const sch = S.jobs.filter(j=>['approved','scheduled'].includes(j.status));
+  const prg = S.jobs.filter(j=>j.status==='in_progress');
+  const pay = S.jobs.filter(j=>j.status==='awaiting_payment');
+  document.getElementById('colScheduled').innerHTML = sch.length ? sch.map(x=>kcard(x,'Start Job ▸','quickStart')).join('') : '<div class="empty-col">Nothing scheduled.</div>';
+  document.getElementById('colProgress').innerHTML  = prg.length ? prg.map(x=>kcard(x,'Job Done ▸','quickDone')).join('') : '<div class="empty-col">No jobs in progress.</div>';
+  document.getElementById('colPayment').innerHTML   = pay.length ? pay.map(x=>kcard(x,'Record Payment ▸','openJob')).join('') : '<div class="empty-col">Nobody owes us money. Nice.</div>';
+}
+async function quickStart(id){ await patchJob(id, {status:'in_progress'}); toast('Job started'); }
+async function quickDone(id){ await patchJob(id, {status:'awaiting_payment'}); toast('Marked done — awaiting payment'); }
+
+// ---------------- Archive ----------------
+function renderArchive(){
+  const q = (document.getElementById('archSearch').value||'').toLowerCase();
+  let list = S.jobs.filter(j=>['archived','paid','declined'].includes(j.status));
+  if (q) list = list.filter(x => [x.client_name,x.street,x.city,x.zip,x.service_type,x.job_number,x.contractor_name,x.email,x.phone]
+      .some(v => (v||'').toLowerCase().includes(q)));
+  document.getElementById('archList').innerHTML = list.length ? list.map(x =>
+    '<div class="job-row" onclick="openJob(\''+x.id+'\')">'+
+      '<div class="job-main"><div class="job-name">'+esc(x.client_name||'Unnamed')+(x.job_number?' · '+esc(x.job_number):'')+'</div>'+
+      '<div class="job-sub">'+esc(x.service_type||'—')+' · '+esc(x.city||'')+(x.contractor_name?' · 👷 '+esc(x.contractor_name):'')+'</div></div>'+
+      pillHtml(x.status)+
+      '<div class="job-meta"><div class="job-price">'+money(x.total_payment!=null?x.total_payment:x.quote_total)+'</div>'+
+      '<div class="job-date">'+fdate(x.archived_at||x.updated_at)+'</div></div>'+
+    '</div>').join('') : '<div class="card"><p style="margin:0;color:var(--rag-gray);">No archived jobs'+(q?' match that search':'')+'.</p></div>';
+}
+
+// ---------------- Marketing ----------------
+function renderMarketing(){
+  const q = (document.getElementById('mktSearch').value||'').toLowerCase();
+  let list = S.marketing;
+  if (q) list = list.filter(x => [x.client_name,x.phone,x.email,x.street,x.city,x.zip,x.services,x.referral]
+      .some(v => (v||'').toLowerCase().includes(q)));
+  document.getElementById('mktBody').innerHTML = list.length ? list.map(x =>
+    '<tr><td><b>'+esc(x.client_name||'')+'</b></td><td>'+esc(x.phone||'')+'</td><td>'+esc(x.email||'')+'</td>'+
+    '<td>'+esc(x.street||'')+'</td><td>'+esc(x.city||'')+'</td><td>'+esc(x.zip||'')+'</td>'+
+    '<td>'+(x.jobs_count||0)+'</td><td>'+money(x.total_spent)+'</td>'+
+    '<td>'+esc(x.services||'')+'</td><td>'+fdate(x.last_job_date)+'</td></tr>').join('')
+    : '<tr><td colspan="10" style="color:var(--rag-gray);">No clients yet — they\'ll appear here when jobs are paid and archived.</td></tr>';
+}
+function exportMarketingCSV(){
+  const cols = ['client_name','phone','email','street','city','state','zip','jobs_count','total_spent','services','referral','first_job_date','last_job_date'];
+  const head = ['Client','Phone','Email','Street','City','State','Zip','Jobs','Total Spent','Services','Referral','First Job','Last Job'];
+  const rows = [head.join(',')].concat(S.marketing.map(x => cols.map(c => {
+    let v = x[c]==null?'':String(x[c]);
+    return '"' + v.replace(/"/g,'""') + '"';
+  }).join(',')));
+  const blob = new Blob([rows.join('\n')], {type:'text/csv'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'RAG-marketing-list-' + new Date().toISOString().slice(0,10) + '.csv';
+  a.click();
+  toast('Marketing list exported');
+}
+
+// ---------------- Contractors ----------------
+function renderContractors(){
+  document.getElementById('contractorList').innerHTML = S.contractors.map(c =>
+    '<div class="job-row" style="cursor:default;">'+
+      '<div class="job-main"><div class="job-name">'+esc(c.name)+(c.active?'':' <span class="pill archived">Inactive</span>')+'</div>'+
+      '<div class="job-sub">'+esc(c.phone||'')+(c.email?' · '+esc(c.email):'')+(c.default_rate?' · $'+c.default_rate+'/hr':'')+(c.notes?' · '+esc(c.notes):'')+'</div></div>'+
+      '<button class="btn-mini" onclick="toggleContractor(\''+c.id+'\','+(!c.active)+')">'+(c.active?'Deactivate':'Reactivate')+'</button>'+
+    '</div>').join('') || '<div class="card"><p style="margin:0;color:var(--rag-gray);">No contractors yet — add your first one above.</p></div>';
+}
+async function addContractor(){
+  const name = document.getElementById('cName').value.trim();
+  if (!name){ toast('A name is all we really need'); return; }
+  await api('rag_contractors', {method:'POST', body:{
+    name:name,
+    phone: document.getElementById('cPhone').value.trim() || null,
+    email: document.getElementById('cEmail').value.trim() || null,
+    default_rate: num(document.getElementById('cRate').value) || null,
+    notes: document.getElementById('cNotes').value.trim() || null
+  }});
+  ['cName','cPhone','cEmail','cRate','cNotes'].forEach(id=>document.getElementById(id).value='');
+  toast(name + ' added to the crew');
+  loadAll(false);
+}
+async function toggleContractor(id, active){
+  await api('rag_contractors?id=eq.'+id, {method:'PATCH', body:{active:active}});
+  loadAll(false);
+}
+
+// ================================================================
+// JOB MODAL
+// ================================================================
+function getJob(id){ return S.jobs.find(j=>j.id===id); }
+
+function openJob(id){
+  S.currentId = id;
+  const j = getJob(id);
+  if (!j) return;
+  document.getElementById('jmTitle').textContent = (j.client_name||'Unnamed') + (j.job_number ? ' · ' + j.job_number : '');
+  document.getElementById('jmPill').outerHTML = '<span class="pill '+esc(j.status)+'" id="jmPill">'+esc(STATUS_LABEL[j.status]||j.status)+'</span>';
+  document.getElementById('jmBody').innerHTML = buildJobBody(j);
+  wirePricingCalc(); wirePaymentCalc();
+  document.getElementById('jobOverlay').classList.add('open');
+  window.scrollTo({top:0});
+}
+function closeJob(){ document.getElementById('jobOverlay').classList.remove('open'); S.currentId=null; }
+
+function buildJobBody(j){
+  const photos = (j.photo_urls||[]).map(u=>'<a href="'+esc(u)+'" target="_blank" rel="noopener"><img src="'+esc(u)+'" alt="job photo"></a>').join('');
+  const isPipeline = ['new','quoted'].includes(j.status);
+  const isActive = ACTIVE_BOARD.includes(j.status);
+  const isDone = ['paid','archived','declined'].includes(j.status);
+
+  // --- customer request ---
+  let html = '<div class="m-section"><h3>The Request <span class="tag">from the website</span></h3><div class="kv">'+
+    '<div><b>Name:</b> '+esc(j.client_name||'—')+'</div>'+
+    '<div><b>Phone:</b> '+(j.phone?'<a href="tel:'+esc(j.phone)+'">'+esc(j.phone)+'</a>':'—')+'</div>'+
+    '<div><b>Email:</b> '+(j.email?'<a href="mailto:'+esc(j.email)+'">'+esc(j.email)+'</a>':'—')+'</div>'+
+    '<div><b>Reach by:</b> '+esc(j.preferred_contact||'—')+(j.best_time?' ('+esc(j.best_time)+')':'')+'</div>'+
+    '<div class="full"><b>Address:</b> '+esc([j.street,j.city,j.state,j.zip].filter(Boolean).join(', ')||'—')+'</div>'+
+    '<div><b>Service:</b> '+esc(j.service_type||'—')+'</div>'+
+    '<div><b>Yard size:</b> '+esc(j.yard_size||'—')+'</div>'+
+    '<div><b>Timeline:</b> '+esc(j.timeline||'—')+'</div>'+
+    '<div><b>Heard about us:</b> '+esc(j.referral||'—')+'</div>'+
+    (j.yard_details?'<div class="full"><b>Yard notes:</b> '+esc(j.yard_details)+'</div>':'')+
+    '<div class="full"><b>Job description:</b> '+esc(j.job_description||'—')+'</div>'+
+    (j.prepared_by?'<div class="full"><b>Prepared by (team):</b> '+esc(j.prepared_by)+'</div>':'')+
+    '<div class="full"><b>Submitted:</b> '+fdate(j.submitted_at)+'</div>'+
+    '</div>'+
+    (photos?'<div class="photo-grid">'+photos+'</div>':'<p style="font-size:13.5px;color:var(--rag-gray);margin:10px 0 0;">No photos attached.</p>')+
+    '</div>';
+
+  // --- pricing ---
+  html += '<div class="m-section"><h3>Pricing <span class="tag">business side</span></h3><div class="f-grid">'+
+    fld('labor_hours','Labor hours','number',j.labor_hours)+
+    fld('labor_rate','Labor rate ($/hr)','number',j.labor_rate)+
+    fld('materials_est','Materials ($)','number',j.materials_est)+
+    fld('contractor_cost_est','Contractor cost ($)','number',j.contractor_cost_est)+
+    fld('other_costs','Other costs ($)','number',j.other_costs)+
+    fld('quote_total','Quote total ($)','number',j.quote_total)+
+    '</div><div class="calc-line" id="calcLine"></div>'+
+    '<div class="f" style="margin-top:12px;"><label>Internal notes (never shown to the client)</label>'+
+    '<textarea id="jf_internal_notes">'+esc(j.internal_notes||'')+'</textarea></div>'+
+    (j.quote_sent_at?'<p style="font-size:13.5px;color:var(--rag-gray);margin:8px 0 0;">Quote sent '+fdate(j.quote_sent_at)+'</p>':'')+
+    '</div>';
+
+  // --- scheduling (once approved or beyond) ---
+  if (isActive || isDone){
+    const opts = ['<option value="">— choose —</option>'].concat(
+      S.contractors.filter(c=>c.active || c.name===j.contractor_name).map(c=>
+        '<option value="'+esc(c.id)+'"'+(c.id===j.contractor_id?' selected':'')+'>'+esc(c.name)+'</option>')).join('');
+    html += '<div class="m-section"><h3>Schedule &amp; Crew</h3><div class="f-grid">'+
+      '<div class="f"><label>Contractor</label><select id="jf_contractor">'+opts+'</select></div>'+
+      '<div class="f"><label>Scheduled date</label><input type="date" id="jf_scheduled_date" value="'+esc(j.scheduled_date||'')+'"></div>'+
+      '</div><div class="f" style="margin-top:10px;"><label>Progress notes</label>'+
+      '<textarea id="jf_progress_notes" placeholder="e.g. front done, back half left; client wants extra mulch">'+esc(j.progress_notes||'')+'</textarea></div></div>';
+  }
+
+  // --- payment (once active or done) ---
+  if (isActive || (isDone && j.status!=='declined')){
+    html += '<div class="m-section"><h3>Money In &amp; Out</h3><div class="f-grid">'+
+      fld('total_payment','Total payment ($)','number', j.total_payment!=null?j.total_payment:j.quote_total)+
+      fld('deposit_amount','Deposit received ($)','number',j.deposit_amount)+
+      fld('materials_actual','Materials actual ($)','number', j.materials_actual!=null?j.materials_actual:j.materials_est)+
+      fld('contractor_paid','Contractor paid ($)','number', j.contractor_paid!=null?j.contractor_paid:j.contractor_cost_est)+
+      '<div class="f"><label>Payment method</label><select id="jf_payment_method">'+
+        ['','Cash','Check','Venmo','Zelle','Card','Other'].map(m=>'<option'+(m===(j.payment_method||'')?' selected':'')+'>'+m+'</option>').join('')+
+      '</select></div>'+
+      '</div><div class="calc-line" id="payLine"></div>'+
+      (j.paid_at?'<p style="font-size:13.5px;color:var(--rag-gray);margin:8px 0 0;">Paid '+fdate(j.paid_at)+'</p>':'')+
+      '</div>';
+  }
+
+  if (j.declined_reason){
+    html += '<div class="warn-line">Declined: '+esc(j.declined_reason)+'</div><div style="height:12px;"></div>';
+  }
+
+  // --- action bar ---
+  let actions = '<button class="btn-o" onclick="saveJob()">💾 Save Changes</button>';
+  if (!isDone) actions += '<button class="btn-2" onclick="openDocs()">📄 Quote Email &amp; Invoice</button>';
+  if (j.status==='new') actions += '<button class="btn" onclick="markQuoteSent()">✉ Mark Quote Sent</button>';
+  if (isPipeline){
+    actions += '<button class="btn" onclick="approveJob()">✔ Approve &amp; Schedule</button>';
+    actions += '<button class="btn-danger" onclick="declineJob()">Decline</button>';
+  }
+  if (['approved','scheduled'].includes(j.status)) actions += '<button class="btn" onclick="advance(\'in_progress\',\'Job started\')">▶ Start Job</button>';
+  if (j.status==='in_progress') actions += '<button class="btn" onclick="advance(\'awaiting_payment\',\'Marked done — awaiting payment\')">✔ Job Done</button>';
+  if (j.status==='awaiting_payment') actions += '<button class="btn" onclick="markPaidArchive()">💰 Mark Paid &amp; Archive</button>';
+  if (j.status==='paid') actions += '<button class="btn" onclick="advance(\'archived\',\'Archived — client added to marketing list\')">🗂 Archive</button>';
+  html += '<div class="action-bar">'+actions+'</div>';
+  return html;
+}
+
+function fld(key,label,type,val){
+  return '<div class="f"><label>'+label+'</label><input type="'+type+'" step="0.01" id="jf_'+key+'" value="'+(val==null?'':esc(val))+'"></div>';
+}
+
+// live calc: pricing
+function wirePricingCalc(){
+  const line = document.getElementById('calcLine'); if(!line) return;
+  const ids = ['labor_hours','labor_rate','materials_est','contractor_cost_est','other_costs','quote_total'];
+  const upd = () => {
+    const g = k => num((document.getElementById('jf_'+k)||{}).value);
+    const suggested = g('labor_hours')*g('labor_rate') + g('materials_est') + g('contractor_cost_est') + g('other_costs');
+    const qt = g('quote_total');
+    line.innerHTML = 'Cost build-up: <b>'+money(suggested)+'</b>'+
+      (qt ? ' &nbsp;·&nbsp; Quoted: <b>'+money(qt)+'</b> &nbsp;·&nbsp; Margin over costs: <b>'+money(qt - (g('materials_est')+g('contractor_cost_est')+g('other_costs')))+'</b>' :
+      ' &nbsp;·&nbsp; <span style="font-size:13px;">Type your quote total, or tap</span> <button class="btn-mini" onclick="useSuggested()">Use this number</button>');
+  };
+  ids.forEach(k=>{ const el=document.getElementById('jf_'+k); if(el) el.addEventListener('input',upd); });
+  upd();
+}
+function useSuggested(){
+  const g = k => num((document.getElementById('jf_'+k)||{}).value);
+  document.getElementById('jf_quote_total').value = (g('labor_hours')*g('labor_rate') + g('materials_est') + g('contractor_cost_est') + g('other_costs')).toFixed(2);
+  wirePricingCalc();
+}
+
+// live calc: payment balance
+function wirePaymentCalc(){
+  const line = document.getElementById('payLine'); if(!line) return;
+  const ids = ['total_payment','materials_actual','contractor_paid'];
+  const upd = () => {
+    const g = k => num((document.getElementById('jf_'+k)||{}).value);
+    const rag = g('total_payment') - g('materials_actual') - g('contractor_paid');
+    line.innerHTML = 'RAG keeps: <b>'+money(rag)+'</b> <span style="font-size:13px;color:var(--rag-gray);">(total − materials − contractor pay)</span>';
+  };
+  ids.forEach(k=>{ const el=document.getElementById('jf_'+k); if(el) el.addEventListener('input',upd); });
+  upd();
+}
+
+// gather edited fields from the modal
+function collectFields(){
+  const val = id => { const el = document.getElementById('jf_'+id); return el ? el.value : undefined; };
+  const numOrNull = v => (v===''||v==null) ? null : num(v);
+  const out = {};
+  const numeric = ['labor_hours','labor_rate','materials_est','contractor_cost_est','other_costs','quote_total',
+                   'total_payment','deposit_amount','materials_actual','contractor_paid'];
+  numeric.forEach(k=>{ const v = val(k); if (v!==undefined) out[k]=numOrNull(v); });
+  if (val('internal_notes')!==undefined) out.internal_notes = val('internal_notes') || null;
+  if (val('progress_notes')!==undefined) out.progress_notes = val('progress_notes') || null;
+  if (val('payment_method')!==undefined) out.payment_method = val('payment_method') || null;
+  if (val('scheduled_date')!==undefined) out.scheduled_date = val('scheduled_date') || null;
+  const cEl = document.getElementById('jf_contractor');
+  if (cEl){
+    out.contractor_id = cEl.value || null;
+    const c = S.contractors.find(x=>x.id===cEl.value);
+    out.contractor_name = c ? c.name : null;
+  }
+  // derive RAG amount when payment fields exist
+  if (out.total_payment!=null){
+    out.rag_amount = num(out.total_payment) - num(out.materials_actual) - num(out.contractor_paid);
+  }
+  return out;
+}
+
+async function patchJob(id, fields){
+  const rows = await api('rag_jobs?id=eq.'+id, {method:'PATCH', body:fields});
+  const updated = rows && rows[0];
+  if (updated){
+    const i = S.jobs.findIndex(j=>j.id===id);
+    if (i>=0) S.jobs[i] = updated;
+  }
+  renderAll();
+  return updated;
+}
+
+async function saveJob(){
+  if (!S.currentId) return;
+  try{
+    await patchJob(S.currentId, collectFields());
+    toast('Saved');
+    openJob(S.currentId);
+  }catch(e){ console.error(e); toast('Save failed — check connection'); }
+}
+
+async function markQuoteSent(){
+  const f = collectFields();
+  f.status = 'quoted'; f.quote_sent_at = new Date().toISOString();
+  await patchJob(S.currentId, f);
+  toast('Marked as quote sent');
+  openJob(S.currentId);
+}
+
+function nextJobNumber(){
+  const yr = new Date().getFullYear();
+  let max = 0;
+  S.jobs.forEach(j=>{
+    const m = (j.job_number||'').match(/^RAG-(\d{4})-(\d+)$/);
+    if (m && +m[1]===yr) max = Math.max(max, +m[2]);
+  });
+  return 'RAG-' + yr + '-' + String(max+1).padStart(3,'0');
+}
+
+async function approveJob(){
+  const j = getJob(S.currentId);
+  const names = S.contractors.filter(c=>c.active).map((c,i)=>(i+1)+'. '+c.name).join('\n');
+  let contractor = null;
+  if (S.contractors.filter(c=>c.active).length){
+    const pick = prompt('Assign a contractor?\n\n' + names + '\n\nType a number, or leave blank to assign later:');
+    if (pick && !isNaN(+pick)){
+      contractor = S.contractors.filter(c=>c.active)[+pick-1] || null;
+    }
+  }
+  const date = prompt('Schedule date? (YYYY-MM-DD, or leave blank to schedule later)', '');
+  const f = collectFields();
+  f.status = (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) ? 'scheduled' : 'approved';
+  if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) f.scheduled_date = date;
+  f.approved_at = new Date().toISOString();
+  if (!j.job_number) f.job_number = nextJobNumber();
+  f.invoice_number = f.invoice_number || j.invoice_number || f.job_number || j.job_number;
+  if (contractor){ f.contractor_id = contractor.id; f.contractor_name = contractor.name; }
+  await patchJob(S.currentId, f);
+  toast('Approved — job ' + (f.job_number||j.job_number) + ' is on the board');
+  openJob(S.currentId);
+}
+
+async function declineJob(){
+  const reason = prompt('Why are we declining? (kept for our records)');
+  if (reason===null) return;
+  await patchJob(S.currentId, {status:'declined', declined_reason: reason || 'Not specified'});
+  toast('Declined');
+  closeJob();
+}
+
+async function advance(status, msg){
+  const f = collectFields();
+  f.status = status;
+  if (status==='archived') f.archived_at = new Date().toISOString();
+  await patchJob(S.currentId, f);
+  toast(msg);
+  if (status==='archived'){ closeJob(); loadAll(false); } else { openJob(S.currentId); }
+}
+
+async function markPaidArchive(){
+  const f = collectFields();
+  if (!f.total_payment){ 
+    if (!confirm('No total payment entered — archive anyway?')) return;
+  }
+  f.status = 'archived';
+  f.paid_at = new Date().toISOString();
+  f.archived_at = new Date().toISOString();
+  await patchJob(S.currentId, f);
+  toast('Paid & archived — client added to the marketing list');
+  closeJob();
+  loadAll(false);
+}
+
+// ================================================================
+// QUOTE EMAIL + INVOICE GENERATION
+// ================================================================
+function jobForDocs(){
+  // merge saved job with whatever is currently typed in the modal
+  const j = Object.assign({}, getJob(S.currentId));
+  const f = collectFields();
+  Object.keys(f).forEach(k=>{ if (f[k]!==undefined) j[k]=f[k]; });
+  return j;
+}
+
+function makeQuoteEmail(j){
+  const total = j.quote_total!=null ? money(j.quote_total) : '$____';
+  const first = (j.client_name||'there').split(' ')[0];
+  return [
+'Subject: Your free quote from Rent a Grandson — ' + (j.service_type||'yard work'),
+'',
+'Hi ' + first + ',',
+'',
+'Thanks for reaching out to Rent a Grandson! We took a good look at the details' + ((j.photo_urls&&j.photo_urls.length)?' and photos':'') + ' you sent over for the ' + (j.service_type||'work').toLowerCase() + ' at ' + (j.street||'your place') + ', and here\'s our quote:',
+'',
+'**What we\'ll do:**',
+(j.job_description||'').split('\n').map(l=>'> '+l).join('\n'),
+'',
+'**Your price: ' + total + '**',
+'',
+'That covers labor, cleanup, and hauling away anything we take out. No surprises — the price we quote is the price you pay.',
+'',
+'If that works for you, just reply to this email or give us a call/text at ' + BIZ.phone + ' and we\'ll get you on the schedule' + (j.timeline && j.timeline.toLowerCase().includes('soon') ? ' right away' : '') + '. If you have any questions or want to adjust the scope, we\'re happy to talk it through.',
+'',
+'Thanks again for thinking of us — we\'d love to help out.',
+'',
+'Warm regards,',
+'The Rent a Grandson Crew',
+BIZ.phone + ' · ' + BIZ.email,
+BIZ.tagline
+  ].join('\n');
+}
+
+function makeInvoice(j){
+  const lines = [];
+  const laborAmt = num(j.labor_hours)*num(j.labor_rate);
+  if (laborAmt) lines.push(['Labor ('+num(j.labor_hours)+' hrs @ '+money(j.labor_rate)+'/hr)', laborAmt]);
+  if (num(j.materials_est)) lines.push(['Materials', num(j.materials_est)]);
+  if (num(j.other_costs)) lines.push(['Other', num(j.other_costs)]);
+  const total = j.quote_total!=null ? num(j.quote_total) : lines.reduce((s,l)=>s+l[1],0);
+  const dep = num(j.deposit_amount);
+  const inv = j.invoice_number || j.job_number || 'DRAFT';
+  const out = [
+'# INVOICE',
+'',
+'**' + BIZ.name + '**  ',
+BIZ.tagline + '  ',
+BIZ.phone + ' · ' + BIZ.email + '  ',
+BIZ.area,
+'',
+'---',
+'',
+'| | |',
+'|---|---|',
+'| **Invoice #** | ' + inv + ' |',
+'| **Date** | ' + new Date().toLocaleDateString('en-US') + ' |',
+'| **Bill to** | ' + (j.client_name||'') + ' |',
+'| **Job address** | ' + [j.street,j.city,j.state,j.zip].filter(Boolean).join(', ') + ' |',
+'| **Service** | ' + (j.service_type||'') + ' |',
+(j.scheduled_date ? '| **Job date** | ' + fdate(j.scheduled_date) + ' |' : ''),
+'',
+'## Work Description',
+'',
+(j.job_description||''),
+'',
+'## Charges',
+'',
+'| Item | Amount |',
+'|---|---:|'
+  ];
+  if (lines.length){
+    lines.forEach(l=>out.push('| '+l[0]+' | '+money(l[1])+' |'));
+  } else {
+    out.push('| ' + (j.service_type||'Services rendered') + ' | ' + money(total) + ' |');
+  }
+  out.push('| **Total due** | **' + money(total) + '** |');
+  if (dep){
+    out.push('| Deposit received | −' + money(dep) + ' |');
+    out.push('| **Balance due** | **' + money(total-dep) + '** |');
+  }
+  out.push('', '---', '', BIZ.payTo, '', '_Thank you for supporting a locally owned business!_');
+  return out.filter(l=>l!=='REMOVE').join('\n');
+}
+
+function openDocs(){
+  const j = jobForDocs();
+  const email = makeQuoteEmail(j);
+  const invoice = makeInvoice(j);
+  document.getElementById('docTitle').textContent = 'Docs — ' + (j.client_name||'') + (j.job_number?' · '+j.job_number:'');
+  document.getElementById('docBody').innerHTML =
+    '<div class="m-section"><h3>Quote Email <span class="tag">edit before sending</span></h3>'+
+    '<textarea class="doc-box" id="docEmail"></textarea>'+
+    '<div class="doc-actions">'+
+      '<button class="btn-2" onclick="copyDoc(\'docEmail\')">Copy</button>'+
+      '<button class="btn-o" onclick="dlDoc(\'docEmail\',\'quote-email\')">Download .md</button>'+
+    '</div></div>'+
+    '<div class="m-section"><h3>Invoice <span class="tag">markdown</span></h3>'+
+    '<textarea class="doc-box" id="docInvoice"></textarea>'+
+    '<div class="doc-actions">'+
+      '<button class="btn-2" onclick="copyDoc(\'docInvoice\')">Copy</button>'+
+      '<button class="btn-o" onclick="dlDoc(\'docInvoice\',\'invoice\')">Download .md</button>'+
+      '<button class="btn" onclick="printInvoice()">🖨 Print / Save as PDF</button>'+
+    '</div></div>';
+  document.getElementById('docEmail').value = email;
+  document.getElementById('docInvoice').value = invoice;
+  document.getElementById('docOverlay').classList.add('open');
+}
+function copyDoc(id){
+  navigator.clipboard.writeText(document.getElementById(id).value).then(()=>toast('Copied to clipboard'));
+}
+function dlDoc(id, kind){
+  const j = jobForDocs();
+  const name = 'RAG-' + kind + '-' + (j.client_name||'client').replace(/\s+/g,'-') + '.md';
+  const blob = new Blob([document.getElementById(id).value], {type:'text/markdown'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  toast('Downloaded ' + name);
+}
+
+function printInvoice(){
+  const j = jobForDocs();
+  const laborAmt = num(j.labor_hours)*num(j.labor_rate);
+  const rows = [];
+  if (laborAmt) rows.push(['Labor ('+num(j.labor_hours)+' hrs @ '+money(j.labor_rate)+'/hr)', laborAmt]);
+  if (num(j.materials_est)) rows.push(['Materials', num(j.materials_est)]);
+  if (num(j.other_costs)) rows.push(['Other', num(j.other_costs)]);
+  const total = j.quote_total!=null ? num(j.quote_total) : rows.reduce((s,r)=>s+r[1],0);
+  const dep = num(j.deposit_amount);
+  if (!rows.length) rows.push([j.service_type||'Services rendered', total]);
+  const w = window.open('','_blank');
+  w.document.write('<!DOCTYPE html><html><head><title>Invoice '+esc(j.invoice_number||j.job_number||'')+'</title>'+
+  '<link href="https://fonts.googleapis.com/css2?family=Bitter:wght@600;700&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">'+
+  '<style>body{font-family:"Source Sans 3",sans-serif;color:#2E2A24;max-width:700px;margin:30px auto;padding:0 24px;line-height:1.6;}'+
+  'h1{font-family:Bitter,Georgia,serif;color:#2C4A33;font-size:34px;margin:0;}'+
+  '.head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:4px solid #2C4A33;padding-bottom:16px;margin-bottom:20px;}'+
+  '.biz{text-align:right;font-size:14px;color:#6B6357;} .biz b{color:#1A2E20;font-size:16px;}'+
+  'table{width:100%;border-collapse:collapse;margin:14px 0;} th{background:#2C4A33;color:#fff;text-align:left;padding:9px 12px;font-size:13px;}'+
+  'td{padding:9px 12px;border-bottom:1px solid #E2DCCF;font-size:15px;} .amt{text-align:right;}'+
+  '.tot td{font-weight:700;font-size:17px;background:#EAEFEB;color:#1A2E20;}'+
+  '.meta td{border:none;padding:3px 0;font-size:14.5px;} .meta b{color:#1A2E20;}'+
+  '.foot{margin-top:26px;font-size:13.5px;color:#6B6357;border-top:1px solid #E2DCCF;padding-top:14px;}'+
+  '@media print{body{margin:0 auto;}}</style></head><body>'+
+  '<div class="head"><div><h1>Invoice</h1><div style="color:#6B7B4A;font-weight:600;font-size:13px;letter-spacing:1.5px;">'+esc((j.invoice_number||j.job_number||'DRAFT'))+'</div></div>'+
+  '<div class="biz"><b>'+esc(BIZ.name)+'</b><br>'+esc(BIZ.tagline)+'<br>'+esc(BIZ.phone)+' · '+esc(BIZ.email)+'<br>'+esc(BIZ.area)+'</div></div>'+
+  '<table class="meta"><tr><td><b>Bill to:</b> '+esc(j.client_name||'')+'</td><td><b>Date:</b> '+new Date().toLocaleDateString('en-US')+'</td></tr>'+
+  '<tr><td><b>Job address:</b> '+esc([j.street,j.city,j.state,j.zip].filter(Boolean).join(', '))+'</td>'+
+  '<td><b>Service:</b> '+esc(j.service_type||'')+'</td></tr></table>'+
+  (j.job_description?'<p style="background:#F2ECE0;border-left:4px solid #6B7B4A;padding:10px 14px;border-radius:8px;font-size:14.5px;">'+esc(j.job_description)+'</p>':'')+
+  '<table><tr><th>Item</th><th class="amt">Amount</th></tr>'+
+  rows.map(r=>'<tr><td>'+esc(r[0])+'</td><td class="amt">'+money(r[1])+'</td></tr>').join('')+
+  '<tr class="tot"><td>Total due</td><td class="amt">'+money(total)+'</td></tr>'+
+  (dep?'<tr><td>Deposit received</td><td class="amt">−'+money(dep)+'</td></tr><tr class="tot"><td>Balance due</td><td class="amt">'+money(total-dep)+'</td></tr>':'')+
+  '</table><div class="foot">'+esc(BIZ.payTo)+'<br><br><i>Thank you for supporting a locally owned business!</i></div>'+
+  '<script>window.onload=function(){window.print();}<\/script></body></html>');
+  w.document.close();
+}
+
+</script>
+</body>
+</html>
