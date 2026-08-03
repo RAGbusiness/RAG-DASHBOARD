@@ -134,6 +134,27 @@ button{font-family:'Source Sans 3',sans-serif; cursor:pointer;}
 .btn-mini:hover{background:#c9b895;}
 .empty-col{font-size:13.5px; color:var(--rag-gray); padding:8px 6px; font-style:italic;}
 
+/* ---------- Clickable stats & charts ---------- */
+.stat.clickable{cursor:pointer; transition:box-shadow .15s, border-color .15s;}
+.stat.clickable:hover{box-shadow:0 2px 10px rgba(44,74,51,0.12); border-color:var(--rag-moss);}
+.stat.open{border-color:var(--rag-moss); box-shadow:0 2px 12px rgba(44,74,51,0.18);}
+.stat .chev{color:var(--rag-moss); font-size:11px; margin-left:4px;}
+.chart-panel{
+  background:#fff; border:1px solid #E2DCCF; border-left:4px solid var(--rag-moss);
+  border-radius:12px; padding:18px 20px 14px; margin:-12px 0 26px;
+}
+.chart-panel h3{margin:0 0 4px; font-size:18px;}
+.chart-panel .cp-sub{font-size:13px; color:var(--rag-gray); margin:0 0 12px;}
+.yr-btn{
+  background:var(--rag-tan-30); border:1px solid #CFC8B8; color:var(--rag-pine);
+  font-weight:600; font-size:13px; padding:6px 14px; border-radius:8px; margin:0 6px 10px 0;
+}
+.yr-btn.on{background:var(--rag-forest); color:#fff; border-color:var(--rag-forest);}
+.cp-row{display:flex; gap:8px; align-items:center; margin-bottom:8px;}
+.cp-row input.cp-name{flex:2; min-width:110px;}
+.cp-row input.cp-amt{flex:1; min-width:80px;}
+.cp-row button{background:#F7E7E5; color:#8a2f2f; border:none; border-radius:8px; width:32px; height:36px; font-size:15px;}
+
 /* ---------- Buttons ---------- */
 .btn{
   background:var(--rag-forest); color:#fff; border:none; font-weight:600;
@@ -312,6 +333,7 @@ tr.clickable:hover td{background:var(--rag-forest-10);}
     <p class="section-eyebrow">At a glance</p>
     <h2 class="section-title">How's Business?</h2>
     <div class="stat-grid" id="statGrid"></div>
+    <div id="statChartWrap"></div>
     <div class="card">
       <h3>Recent Activity</h3>
       <div id="recentList"></div>
@@ -523,30 +545,145 @@ function renderAll(){
 }
 
 // ---------------- Overview ----------------
+S.statOpen = null; S.cYear = null;
+
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function monthKey(d){ const x=new Date(d); return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0'); }
+function monthLabel(k){ const p=k.split('-'); return MONTHS[+p[1]-1]+' '+p[0].slice(2); }
+function paidSet(){ return S.jobs.filter(x=>['paid','archived'].includes(x.status) && x.paid_at); }
+function jobCps(x){
+  if (x.contractor_payments && x.contractor_payments.length) return x.contractor_payments;
+  const names=(x.contractor_name||'').split(',').map(s=>s.trim()).filter(Boolean);
+  const tot=num(x.contractor_paid);
+  if(!names.length||!tot) return [];
+  return names.map(n=>({name:n, amount: tot/names.length}));
+}
+function sumBy(list, keyFn, valFn){
+  const m={};
+  list.forEach(x=>{ const k=keyFn(x); if(k==null) return; m[k]=(m[k]||0)+(valFn(x)||0); });
+  return m;
+}
+function monthSeries(map){
+  const keys=Object.keys(map).sort();
+  return { labels: keys.map(monthLabel), values: keys.map(k=>map[k]) };
+}
+
+function svgBar(labels, values, opts){
+  opts=opts||{};
+  const n=labels.length;
+  if(!n || values.every(v=>!v)) return '<p style="color:var(--rag-gray);font-size:14px;margin:6px 0;">Nothing to chart yet.</p>';
+  const bw=Math.max(22, Math.min(60, Math.floor(660/n)-10));
+  const gap=10, left=14, top=26, bottom=n>16?52:36;
+  const W=Math.max(340, left+n*(bw+gap)+20), H=250;
+  const maxV=Math.max.apply(null, values.concat([1]));
+  const sc=(H-top-bottom)/maxV;
+  let out='';
+  labels.forEach(function(lb,i){
+    const v=values[i]||0, h=Math.max(v>0?3:0, v*sc);
+    const x=left+i*(bw+gap), y=H-bottom-h, cx=x+bw/2;
+    const vt=opts.money?('$'+Math.round(v).toLocaleString()):String(Math.round(v));
+    out+='<rect x="'+x+'" y="'+y+'" width="'+bw+'" height="'+h+'" rx="4" fill="#2C4A33"><title>'+esc(lb)+': '+vt+'</title></rect>';
+    if(n<=14 && v>0) out+='<text x="'+cx+'" y="'+(y-6)+'" text-anchor="middle" font-size="11" font-weight="600" fill="#2E2A24" font-family="Source Sans 3,sans-serif">'+vt+'</text>';
+    if(n>16){
+      out+='<text x="'+cx+'" y="'+(H-bottom+14)+'" font-size="10" fill="#6B6357" font-family="Source Sans 3,sans-serif" transform="rotate(38 '+cx+' '+(H-bottom+14)+')">'+esc(lb)+'</text>';
+    } else {
+      out+='<text x="'+cx+'" y="'+(H-bottom+16)+'" text-anchor="middle" font-size="10.5" fill="#6B6357" font-family="Source Sans 3,sans-serif">'+esc(lb)+'</text>';
+    }
+  });
+  out+='<line x1="'+left+'" y1="'+(H-bottom)+'" x2="'+(W-8)+'" y2="'+(H-bottom)+'" stroke="#CFC8B8"/>';
+  return '<div style="overflow-x:auto;"><svg viewBox="0 0 '+W+' '+H+'" width="'+W+'" height="'+H+'" xmlns="http://www.w3.org/2000/svg" role="img">'+out+'</svg></div>';
+}
+
+const STAT_CHARTS = {
+  col_month:{ title:'Collected This Month', sub:'Money collected per day this month', build:function(){
+    const now=new Date(), mo=now.getMonth(), yr=now.getFullYear();
+    const jobs=paidSet().filter(x=>{const d=new Date(x.paid_at); return d.getMonth()===mo && d.getFullYear()===yr;});
+    const m=sumBy(jobs, x=>new Date(x.paid_at).getDate(), x=>num(x.total_payment));
+    const days=[]; const vals=[];
+    for(let d=1; d<=now.getDate(); d++){ days.push(String(d)); vals.push(m[d]||0); }
+    return svgBar(days, vals, {money:true});
+  }},
+  rag_month:{ title:'RAG Keeps This Month', sub:'RAG\'s share per day this month (total − materials − contractor pay)', build:function(){
+    const now=new Date(), mo=now.getMonth(), yr=now.getFullYear();
+    const jobs=paidSet().filter(x=>{const d=new Date(x.paid_at); return d.getMonth()===mo && d.getFullYear()===yr;});
+    const m=sumBy(jobs, x=>new Date(x.paid_at).getDate(), x=>num(x.rag_amount));
+    const days=[]; const vals=[];
+    for(let d=1; d<=now.getDate(); d++){ days.push(String(d)); vals.push(m[d]||0); }
+    return svgBar(days, vals, {money:true});
+  }},
+  col_all:{ title:'Collected All Time', sub:'Total collected per month', build:function(){
+    const s=monthSeries(sumBy(paidSet(), x=>monthKey(x.paid_at), x=>num(x.total_payment)));
+    return svgBar(s.labels, s.values, {money:true});
+  }},
+  rag_all:{ title:'RAG Keeps All Time', sub:'RAG\'s share per month', build:function(){
+    const s=monthSeries(sumBy(paidSet(), x=>monthKey(x.paid_at), x=>num(x.rag_amount)));
+    return svgBar(s.labels, s.values, {money:true});
+  }},
+  mkt:{ title:'Clients on Marketing List', sub:'New clients added per month (by their first job)', build:function(){
+    const s=monthSeries(sumBy(S.marketing, x=>x.first_job_date?monthKey(x.first_job_date):(x.created_at?monthKey(x.created_at):null), function(){return 1;}));
+    return svgBar(s.labels, s.values, {});
+  }},
+  contractors:{ title:'Paid to Contractors', sub:'Total paid to each contractor, Jan 1 – Dec 31 of the selected year', build:function(){
+    const jobs=paidSet();
+    const years=[...new Set(jobs.map(x=>new Date(x.paid_at).getFullYear()))].sort();
+    if(!years.length) return '<p style="color:var(--rag-gray);font-size:14px;">Nothing to chart yet.</p>';
+    if(!S.cYear || years.indexOf(S.cYear)<0) S.cYear = years.indexOf(new Date().getFullYear())>=0 ? new Date().getFullYear() : years[years.length-1];
+    let btns = years.map(y=>'<button class="yr-btn'+(y===S.cYear?' on':'')+'" onclick="event.stopPropagation();S.cYear='+y+';renderStatPanel();">'+y+'</button>').join('');
+    const m={};
+    jobs.filter(x=>new Date(x.paid_at).getFullYear()===S.cYear).forEach(function(x){
+      jobCps(x).forEach(function(p){ if(p.name) m[p.name]=(m[p.name]||0)+num(p.amount); });
+    });
+    const names=Object.keys(m).sort((a,b)=>m[b]-m[a]);
+    return btns + svgBar(names, names.map(n=>m[n]), {money:true});
+  }},
+  materials:{ title:'Materials Costs', sub:'Materials spend per month', build:function(){
+    const s=monthSeries(sumBy(paidSet(), x=>monthKey(x.paid_at), x=>num(x.materials_actual)));
+    return svgBar(s.labels, s.values, {money:true});
+  }}
+};
+
+function toggleStat(key){
+  S.statOpen = (S.statOpen===key) ? null : key;
+  renderOverview();
+}
+function renderStatPanel(){
+  const wrap=document.getElementById('statChartWrap');
+  if(!S.statOpen || !STAT_CHARTS[S.statOpen]){ wrap.innerHTML=''; return; }
+  const c=STAT_CHARTS[S.statOpen];
+  wrap.innerHTML='<div class="chart-panel"><h3>'+c.title+'</h3><p class="cp-sub">'+c.sub+'</p>'+c.build()+'</div>';
+}
+
 function renderOverview(){
   const j = S.jobs;
   const now = new Date(); const mo = now.getMonth(), yr = now.getFullYear();
   const inMonth = d => { if(!d) return false; const x=new Date(d); return x.getMonth()===mo && x.getFullYear()===yr; };
-  const paidJobs = j.filter(x=>['paid','archived'].includes(x.status));
-  const collectedMonth = paidJobs.filter(x=>inMonth(x.paid_at)).reduce((s,x)=>s+num(x.total_payment),0);
-  const ragMonth = paidJobs.filter(x=>inMonth(x.paid_at)).reduce((s,x)=>s+num(x.rag_amount),0);
-  const collectedAll = paidJobs.reduce((s,x)=>s+num(x.total_payment),0);
-  const ragAll = paidJobs.reduce((s,x)=>s+num(x.rag_amount),0);
+  const paidJobsL = j.filter(x=>['paid','archived'].includes(x.status));
+  const collectedMonth = paidJobsL.filter(x=>inMonth(x.paid_at)).reduce((s,x)=>s+num(x.total_payment),0);
+  const ragMonth = paidJobsL.filter(x=>inMonth(x.paid_at)).reduce((s,x)=>s+num(x.rag_amount),0);
+  const collectedAll = paidJobsL.reduce((s,x)=>s+num(x.total_payment),0);
+  const ragAll = paidJobsL.reduce((s,x)=>s+num(x.rag_amount),0);
+  const contractorsAll = paidJobsL.reduce((s,x)=>s+jobCps(x).reduce((a,p)=>a+num(p.amount),0),0);
+  const materialsAll = paidJobsL.reduce((s,x)=>s+num(x.materials_actual),0);
   const stats = [
     {n: j.filter(x=>x.status==='new').length, l:'New Requests'},
     {n: j.filter(x=>x.status==='quoted').length, l:'Quotes Out'},
     {n: j.filter(x=>['approved','scheduled'].includes(x.status)).length, l:'Scheduled'},
     {n: j.filter(x=>x.status==='in_progress').length, l:'In Progress'},
     {n: j.filter(x=>x.status==='awaiting_payment').length, l:'Awaiting Payment'},
-    {n: money(collectedMonth), l:'Collected This Month', m:1},
-    {n: money(ragMonth), l:'RAG Keeps This Month', m:1},
-    {n: money(collectedAll), l:'Collected All Time', m:1},
-    {n: money(ragAll), l:'RAG Keeps All Time', m:1},
-    {n: S.marketing.length, l:'Clients on Marketing List'}
+    {n: money(collectedMonth), l:'Collected This Month', m:1, key:'col_month'},
+    {n: money(ragMonth), l:'RAG Keeps This Month', m:1, key:'rag_month'},
+    {n: money(collectedAll), l:'Collected All Time', m:1, key:'col_all'},
+    {n: money(ragAll), l:'RAG Keeps All Time', m:1, key:'rag_all'},
+    {n: money(contractorsAll), l:'Paid to Contractors', m:1, key:'contractors'},
+    {n: money(materialsAll), l:'Materials Costs', m:1, key:'materials'},
+    {n: S.marketing.length, l:'Clients on Marketing List', key:'mkt'}
   ];
   document.getElementById('statGrid').innerHTML = stats.map(s =>
-    '<div class="stat'+(s.m?' money':'')+'"><div class="num">'+s.n+'</div><div class="lbl">'+s.l+'</div></div>'
+    '<div class="stat'+(s.m?' money':'')+(s.key?' clickable'+(S.statOpen===s.key?' open':''):'')+'"'+
+    (s.key?' onclick="toggleStat(\''+s.key+'\')" title="Tap for chart"':'')+'>'+
+    '<div class="num">'+s.n+'</div><div class="lbl">'+s.l+(s.key?'<span class="chev">'+(S.statOpen===s.key?'▴':'▾')+'</span>':'')+'</div></div>'
   ).join('');
+  renderStatPanel();
 
   const recent = j.slice().sort((a,b)=>new Date(b.updated_at)-new Date(a.updated_at)).slice(0,8);
   document.getElementById('recentList').innerHTML = recent.length ? recent.map(x =>
@@ -678,7 +815,7 @@ function openJob(id){
   document.getElementById('jmTitle').textContent = (j.client_name||'Unnamed') + (j.job_number ? ' · ' + j.job_number : '');
   document.getElementById('jmPill').outerHTML = '<span class="pill '+esc(j.status)+'" id="jmPill">'+esc(STATUS_LABEL[j.status]||j.status)+'</span>';
   document.getElementById('jmBody').innerHTML = buildJobBody(j);
-  wirePricingCalc(); wirePaymentCalc();
+  initCpRows(j); wirePricingCalc(); wirePaymentCalc();
   document.getElementById('jobOverlay').classList.add('open');
   window.scrollTo({top:0});
 }
@@ -741,11 +878,15 @@ function buildJobBody(j){
       fld('total_payment','Total payment ($)','number', j.total_payment!=null?j.total_payment:j.quote_total)+
       fld('deposit_amount','Deposit received ($)','number',j.deposit_amount)+
       fld('materials_actual','Materials actual ($)','number', j.materials_actual!=null?j.materials_actual:j.materials_est)+
-      fld('contractor_paid','Contractor paid ($)','number', j.contractor_paid!=null?j.contractor_paid:j.contractor_cost_est)+
       '<div class="f"><label>Payment method</label><select id="jf_payment_method">'+
         ['','Cash','Check','Venmo','Zelle','Card','Other'].map(m=>'<option'+(m===(j.payment_method||'')?' selected':'')+'>'+m+'</option>').join('')+
       '</select></div>'+
-      '</div><div class="calc-line" id="payLine"></div>'+
+      '</div>'+
+      '<div style="margin-top:14px;"><label style="display:block;font-weight:600;font-size:13px;color:var(--rag-pine);margin-bottom:6px;">Contractor payments</label>'+
+      '<div id="cpRows"></div>'+
+      '<button type="button" class="btn-mini" onclick="addCpRow()">+ Add contractor payment</button></div>'+
+      '<datalist id="crewList"></datalist>'+
+      '<div class="calc-line" id="payLine"></div>'+
       (j.paid_at?'<p style="font-size:13.5px;color:var(--rag-gray);margin:8px 0 0;">Paid '+fdate(j.paid_at)+'</p>':'')+
       '</div>';
   }
@@ -795,16 +936,49 @@ function useSuggested(){
   wirePricingCalc();
 }
 
+// contractor payment rows
+function crewNames(){
+  const set = new Set(S.contractors.map(c=>c.name));
+  S.jobs.forEach(j=>jobCps(j).forEach(p=>{ if(p.name) set.add(p.name); }));
+  return [...set].sort();
+}
+function cpSum(){
+  let t=0;
+  document.querySelectorAll('#cpRows .cp-row').forEach(r=>{ t+=num(r.querySelector('.cp-amt').value); });
+  return t;
+}
+function initCpRows(j){
+  const wrap = document.getElementById('cpRows'); if(!wrap) return;
+  const dl = document.getElementById('crewList');
+  if (dl) dl.innerHTML = crewNames().map(n=>'<option value="'+esc(n)+'">').join('');
+  wrap.innerHTML = '';
+  const pays = (j.contractor_payments && j.contractor_payments.length) ? j.contractor_payments : jobCps(j);
+  pays.forEach(p=>addCpRow(p.name, p.amount));
+}
+function addCpRow(name, amount){
+  const wrap = document.getElementById('cpRows'); if(!wrap) return;
+  const row = document.createElement('div');
+  row.className = 'cp-row';
+  row.innerHTML = '<input class="cp-name" list="crewList" placeholder="Contractor" value="'+esc(name||'')+'">'+
+    '<input class="cp-amt" type="number" step="0.01" placeholder="$ paid" value="'+(amount!=null?esc(amount):'')+'">'+
+    '<button type="button" aria-label="Remove">×</button>';
+  row.querySelector('button').onclick = () => { row.remove(); wirePaymentCalc(true); };
+  row.querySelectorAll('input').forEach(el=>el.addEventListener('input',()=>wirePaymentCalc(true)));
+  wrap.appendChild(row);
+}
+
 // live calc: payment balance
-function wirePaymentCalc(){
+function wirePaymentCalc(recalcOnly){
   const line = document.getElementById('payLine'); if(!line) return;
-  const ids = ['total_payment','materials_actual','contractor_paid'];
   const upd = () => {
     const g = k => num((document.getElementById('jf_'+k)||{}).value);
-    const rag = g('total_payment') - g('materials_actual') - g('contractor_paid');
-    line.innerHTML = 'RAG keeps: <b>'+money(rag)+'</b> <span style="font-size:13px;color:var(--rag-gray);">(total − materials − contractor pay)</span>';
+    const cp = cpSum();
+    const rag = g('total_payment') - g('materials_actual') - cp;
+    line.innerHTML = 'Contractors: <b>'+money(cp)+'</b> &nbsp;·&nbsp; RAG keeps: <b>'+money(rag)+'</b> <span style="font-size:13px;color:var(--rag-gray);">(total − materials − contractor pay)</span>';
   };
-  ids.forEach(k=>{ const el=document.getElementById('jf_'+k); if(el) el.addEventListener('input',upd); });
+  if (!recalcOnly){
+    ['total_payment','materials_actual'].forEach(k=>{ const el=document.getElementById('jf_'+k); if(el) el.addEventListener('input',upd); });
+  }
   upd();
 }
 
@@ -814,7 +988,7 @@ function collectFields(){
   const numOrNull = v => (v===''||v==null) ? null : num(v);
   const out = {};
   const numeric = ['labor_hours','labor_rate','materials_est','contractor_cost_est','other_costs','quote_total',
-                   'total_payment','deposit_amount','materials_actual','contractor_paid'];
+                   'total_payment','deposit_amount','materials_actual'];
   numeric.forEach(k=>{ const v = val(k); if (v!==undefined) out[k]=numOrNull(v); });
   if (val('internal_notes')!==undefined) out.internal_notes = val('internal_notes') || null;
   if (val('progress_notes')!==undefined) out.progress_notes = val('progress_notes') || null;
@@ -825,6 +999,18 @@ function collectFields(){
     out.contractor_id = cEl.value || null;
     const c = S.contractors.find(x=>x.id===cEl.value);
     out.contractor_name = c ? c.name : null;
+  }
+  // contractor payment breakdown
+  const cpWrap = document.getElementById('cpRows');
+  if (cpWrap){
+    const arr = [];
+    cpWrap.querySelectorAll('.cp-row').forEach(r=>{
+      const n = r.querySelector('.cp-name').value.trim();
+      const a = num(r.querySelector('.cp-amt').value);
+      if (n && a>0) arr.push({name:n, amount:a});
+    });
+    out.contractor_payments = arr;
+    out.contractor_paid = arr.reduce((s,p)=>s+p.amount, 0);
   }
   // derive RAG amount when payment fields exist
   if (out.total_payment!=null){
