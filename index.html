@@ -931,6 +931,8 @@ function buildJobBody(j){
   if (j.status==='paid') actions += '<button class="btn" onclick="advance(\'archived\',\'Archived — client added to marketing list\')">🗂 Archive</button>';
   const back = BACK_STEPS[j.status];
   if (back) actions += '<button class="btn-o" style="border-style:dashed;" onclick="goBack()">'+back.label+'</button>';
+  if (j.status==='archived' || j.status==='declined')
+    actions += '<button class="btn-o" style="border-color:#8a2f2f;color:#8a2f2f;" onclick="deleteJob()">🗑 Delete Permanently</button>';
   html += '<div class="action-bar">'+actions+'</div>';
   return html;
 }
@@ -1147,6 +1149,21 @@ const BACK_STEPS = {
   archived:         { label:'↩ Unarchive Job',             fields: j => ({status:'awaiting_payment', archived_at:null, paid_at:null}) },
   declined:         { label:'↩ Reopen Request',            fields: j => ({status:'new', declined_reason:null}) }
 };
+async function deleteJob(){
+  const j = getJob(S.currentId); if (!j) return;
+  const warn = 'Permanently delete this job for ' + (j.client_name||'this client') + '?' +
+    (j.status==='archived' ? '\n\nThe client\'s marketing-list job count and total spent will be adjusted down (they\'re removed entirely if this was their only job).' : '') +
+    '\n\nThis CANNOT be undone.';
+  if (!confirm(warn)) return;
+  const check = prompt('Type DELETE to confirm:');
+  if (check !== 'DELETE'){ toast('Nothing deleted'); return; }
+  try{
+    await api('rag_jobs?id=eq.'+j.id, {method:'DELETE'});
+    toast('Job deleted');
+    closeJob();
+    loadAll(false);
+  }catch(e){ console.error(e); toast('Delete failed — check connection'); }
+}
 async function goBack(){
   const j = getJob(S.currentId); if (!j) return;
   const b = BACK_STEPS[j.status]; if (!b) return;
