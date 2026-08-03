@@ -907,6 +907,8 @@ function buildJobBody(j){
   if (j.status==='in_progress') actions += '<button class="btn" onclick="advance(\'awaiting_payment\',\'Marked done — awaiting payment\')">✔ Job Done</button>';
   if (j.status==='awaiting_payment') actions += '<button class="btn" onclick="markPaidArchive()">💰 Mark Paid &amp; Archive</button>';
   if (j.status==='paid') actions += '<button class="btn" onclick="advance(\'archived\',\'Archived — client added to marketing list\')">🗂 Archive</button>';
+  const back = BACK_STEPS[j.status];
+  if (back) actions += '<button class="btn-o" style="border-style:dashed;" onclick="goBack()">'+back.label+'</button>';
   html += '<div class="action-bar">'+actions+'</div>';
   return html;
 }
@@ -1095,6 +1097,30 @@ async function advance(status, msg){
   await patchJob(S.currentId, f);
   toast(msg);
   if (status==='archived'){ closeJob(); loadAll(false); } else { openJob(S.currentId); }
+}
+
+// ---- step-back transitions: every stage can return to the previous one ----
+const BACK_STEPS = {
+  quoted:           { label:'↩ Back to New Request',       fields: j => ({status:'new', quote_sent_at:null}) },
+  approved:         { label:'↩ Back to Quote Stage',       fields: j => ({status: j.quote_sent_at ? 'quoted' : 'new', approved_at:null}) },
+  scheduled:        { label:'↩ Back to Quote Stage',       fields: j => ({status: j.quote_sent_at ? 'quoted' : 'new', approved_at:null}) },
+  in_progress:      { label:'↩ Back to Scheduled',         fields: j => ({status:'scheduled'}) },
+  awaiting_payment: { label:'↩ Back to In Progress',       fields: j => ({status:'in_progress'}) },
+  paid:             { label:'↩ Back to Awaiting Payment',  fields: j => ({status:'awaiting_payment', paid_at:null}) },
+  archived:         { label:'↩ Unarchive Job',             fields: j => ({status:'awaiting_payment', archived_at:null, paid_at:null}) },
+  declined:         { label:'↩ Reopen Request',            fields: j => ({status:'new', declined_reason:null}) }
+};
+async function goBack(){
+  const j = getJob(S.currentId); if (!j) return;
+  const b = BACK_STEPS[j.status]; if (!b) return;
+  const wasArchived = (j.status === 'archived');
+  if (wasArchived && !confirm('Unarchive this job? It will move back to Awaiting Payment and the client\'s marketing-list totals will be adjusted down until it\'s archived again.')) return;
+  const f = collectFields();
+  Object.assign(f, b.fields(j));
+  await patchJob(S.currentId, f);
+  toast('Moved back: now ' + (STATUS_LABEL[f.status] || f.status));
+  openJob(S.currentId);
+  if (wasArchived) loadAll(false);
 }
 
 async function markPaidArchive(){
