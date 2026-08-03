@@ -872,6 +872,8 @@ function buildJobBody(j){
     fld('labor_rate','Supervisor rate ($/hr)','number',j.labor_rate)+
     fld('contractor_hours','Contractor hours','number',j.contractor_hours)+
     fld('contractor_rate','Contractor rate ($/hr)','number',j.contractor_rate)+
+    fld('road_miles','Road miles','number',j.road_miles)+
+    fld('mile_rate','Price per mile ($)','number',j.mile_rate)+
     fld('materials_est','Materials ($)','number',j.materials_est)+
     fld('other_costs','Other costs ($)','number',j.other_costs)+
     fld('quote_total','Quote total ($)','number',j.quote_total)+
@@ -944,14 +946,15 @@ function fld(key,label,type,val){
 // live calc: pricing
 function wirePricingCalc(){
   const line = document.getElementById('calcLine'); if(!line) return;
-  const ids = ['labor_hours','labor_rate','contractor_hours','contractor_rate','materials_est','other_costs','quote_total'];
+  const ids = ['labor_hours','labor_rate','contractor_hours','contractor_rate','road_miles','mile_rate','materials_est','other_costs','quote_total'];
   const upd = () => {
     const g = k => num((document.getElementById('jf_'+k)||{}).value);
     const sup = g('labor_hours')*g('labor_rate');
     const con = g('contractor_hours')*g('contractor_rate');
-    const suggested = sup + con + g('materials_est') + g('other_costs');
+    const mil = g('road_miles')*g('mile_rate');
+    const suggested = sup + con + mil + g('materials_est') + g('other_costs');
     const qt = g('quote_total');
-    line.innerHTML = 'Supervisor: <b>'+money(sup)+'</b> &nbsp;·&nbsp; Contractors: <b>'+money(con)+'</b> &nbsp;·&nbsp; Cost build-up: <b>'+money(suggested)+'</b>'+
+    line.innerHTML = 'Supervisor: <b>'+money(sup)+'</b> &nbsp;·&nbsp; Contractors: <b>'+money(con)+'</b> &nbsp;·&nbsp; Mileage: <b>'+money(mil)+'</b> &nbsp;·&nbsp; Cost build-up: <b>'+money(suggested)+'</b>'+
       (qt ? ' &nbsp;·&nbsp; Quoted: <b>'+money(qt)+'</b> &nbsp;·&nbsp; Margin over costs: <b>'+money(qt - suggested)+'</b>' :
       ' &nbsp;·&nbsp; <span style="font-size:13px;">Type your quote total, or tap</span> <button class="btn-mini" onclick="useSuggested()">Use this number</button>');
   };
@@ -960,7 +963,7 @@ function wirePricingCalc(){
 }
 function useSuggested(){
   const g = k => num((document.getElementById('jf_'+k)||{}).value);
-  document.getElementById('jf_quote_total').value = (g('labor_hours')*g('labor_rate') + g('contractor_hours')*g('contractor_rate') + g('materials_est') + g('other_costs')).toFixed(2);
+  document.getElementById('jf_quote_total').value = (g('labor_hours')*g('labor_rate') + g('contractor_hours')*g('contractor_rate') + g('road_miles')*g('mile_rate') + g('materials_est') + g('other_costs')).toFixed(2);
   wirePricingCalc();
 }
 
@@ -1015,7 +1018,7 @@ function collectFields(){
   const val = id => { const el = document.getElementById('jf_'+id); return el ? el.value : undefined; };
   const numOrNull = v => (v===''||v==null) ? null : num(v);
   const out = {};
-  const numeric = ['labor_hours','labor_rate','contractor_hours','contractor_rate','materials_est','other_costs','quote_total',
+  const numeric = ['labor_hours','labor_rate','contractor_hours','contractor_rate','road_miles','mile_rate','materials_est','other_costs','quote_total',
                    'total_payment','deposit_amount','materials_actual'];
   numeric.forEach(k=>{ const v = val(k); if (v!==undefined) out[k]=numOrNull(v); });
   if (out.contractor_hours!==undefined || out.contractor_rate!==undefined){
@@ -1235,6 +1238,8 @@ function makeInvoice(j){
   const laborAmt = num(j.labor_hours)*num(j.labor_rate) + num(j.contractor_hours)*num(j.contractor_rate);
   const laborHrs = num(j.labor_hours) + num(j.contractor_hours);
   if (laborAmt) lines.push(['Labor ('+laborHrs+' hrs)', laborAmt]);
+  const milAmt = num(j.road_miles)*num(j.mile_rate);
+  if (milAmt) lines.push(['Travel ('+num(j.road_miles)+' mi)', milAmt]);
   if (num(j.materials_est)) lines.push(['Materials', num(j.materials_est)]);
   if (num(j.other_costs)) lines.push(['Other', num(j.other_costs)]);
   const total = j.quote_total!=null ? num(j.quote_total) : lines.reduce((s,l)=>s+l[1],0);
@@ -1343,6 +1348,8 @@ function docRows(j){
   const laborHrs = num(j.labor_hours) + num(j.contractor_hours);
   const rows = [];
   if (laborAmt) rows.push(['Labor ('+laborHrs+' hrs)', laborAmt]);
+  const milAmt = num(j.road_miles)*num(j.mile_rate);
+  if (milAmt) rows.push(['Travel ('+num(j.road_miles)+' mi)', milAmt]);
   if (num(j.materials_est)) rows.push(['Materials', num(j.materials_est)]);
   if (num(j.other_costs)) rows.push(['Other', num(j.other_costs)]);
   const total = j.quote_total!=null ? num(j.quote_total) : rows.reduce((s,r)=>s+r[1],0);
