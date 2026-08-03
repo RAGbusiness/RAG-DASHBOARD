@@ -1234,15 +1234,7 @@ BIZ.tagline
 }
 
 function makeInvoice(j){
-  const lines = [];
-  const laborAmt = num(j.labor_hours)*num(j.labor_rate) + num(j.contractor_hours)*num(j.contractor_rate);
-  const laborHrs = num(j.labor_hours) + num(j.contractor_hours);
-  if (laborAmt) lines.push(['Labor ('+laborHrs+' hrs)', laborAmt]);
-  const milAmt = num(j.road_miles)*num(j.mile_rate);
-  if (milAmt) lines.push(['Travel ('+num(j.road_miles)+' mi)', milAmt]);
-  if (num(j.materials_est)) lines.push(['Materials', num(j.materials_est)]);
-  if (num(j.other_costs)) lines.push(['Other', num(j.other_costs)]);
-  const total = j.quote_total!=null ? num(j.quote_total) : lines.reduce((s,l)=>s+l[1],0);
+  const {rows: lines, total} = docRows(j);
   const dep = num(j.deposit_amount);
   const inv = j.invoice_number || j.job_number || 'DRAFT';
   const out = [
@@ -1344,15 +1336,20 @@ function printHeader(title, refNum){
     '<div class="biz"><b>'+esc(BIZ.name)+'</b><br>'+esc(BIZ.tagline)+'<br>'+esc(BIZ.phone)+' · '+esc(BIZ.email)+'<br>'+esc(BIZ.area)+'</div></div>';
 }
 function docRows(j){
-  const laborAmt = num(j.labor_hours)*num(j.labor_rate) + num(j.contractor_hours)*num(j.contractor_rate);
   const laborHrs = num(j.labor_hours) + num(j.contractor_hours);
-  const rows = [];
-  if (laborAmt) rows.push(['Labor ('+laborHrs+' hrs)', laborAmt]);
+  const laborCost = num(j.labor_hours)*num(j.labor_rate) + num(j.contractor_hours)*num(j.contractor_rate);
   const milAmt = num(j.road_miles)*num(j.mile_rate);
+  const matAmt = num(j.materials_est);
+  const othAmt = num(j.other_costs);
+  const buildUp = laborCost + milAmt + matAmt + othAmt;
+  const total = j.quote_total!=null ? num(j.quote_total) : buildUp;
+  // Client-facing labor absorbs the margin: total minus the itemized pass-through lines
+  const laborAmt = total - milAmt - matAmt - othAmt;
+  const rows = [];
+  if (laborAmt > 0) rows.push(['Labor'+(laborHrs?' ('+laborHrs+' hrs)':''), laborAmt]);
   if (milAmt) rows.push(['Travel ('+num(j.road_miles)+' mi)', milAmt]);
-  if (num(j.materials_est)) rows.push(['Materials', num(j.materials_est)]);
-  if (num(j.other_costs)) rows.push(['Other', num(j.other_costs)]);
-  const total = j.quote_total!=null ? num(j.quote_total) : rows.reduce((s,r)=>s+r[1],0);
+  if (matAmt) rows.push(['Materials', matAmt]);
+  if (othAmt) rows.push(['Other', othAmt]);
   if (!rows.length) rows.push([j.service_type||'Services rendered', total]);
   return {rows, total};
 }
