@@ -785,6 +785,25 @@ function renderContractors(){
       '<button class="btn-mini" onclick="toggleContractor(\''+c.id+'\','+(!c.active)+')">'+(c.active?'Deactivate':'Reactivate')+'</button>'+
     '</div>').join('') || '<div class="card"><p style="margin:0;color:var(--rag-gray);">No contractors yet — add your first one above.</p></div>';
 }
+async function maybeNewContractor(sel){
+  if (sel.value !== '__new__') return;
+  const name = (prompt('New contractor\'s name:') || '').trim();
+  if (!name){ sel.value = ''; return; }
+  const existing = S.contractors.find(c => c.name.toLowerCase() === name.toLowerCase());
+  if (existing){
+    sel.value = existing.id;
+    toast(existing.name + ' is already on the crew — selected');
+    return;
+  }
+  const rows = await api('rag_contractors', {method:'POST', body:{name:name}, headers:{Prefer:'return=representation'}});
+  const c = Array.isArray(rows) ? rows[0] : rows;
+  S.contractors.push(c);
+  const opt = document.createElement('option');
+  opt.value = c.id; opt.textContent = c.name;
+  sel.insertBefore(opt, sel.querySelector('option[value="__new__"]'));
+  sel.value = c.id;
+  toast(name + ' added to the crew and assigned');
+}
 async function addContractor(){
   const name = document.getElementById('cName').value.trim();
   if (!name){ toast('A name is all we really need'); return; }
@@ -866,9 +885,10 @@ function buildJobBody(j){
   if (isActive || isDone){
     const opts = ['<option value="">— choose —</option>'].concat(
       S.contractors.filter(c=>c.active || c.name===j.contractor_name).map(c=>
-        '<option value="'+esc(c.id)+'"'+(c.id===j.contractor_id?' selected':'')+'>'+esc(c.name)+'</option>')).join('');
+        '<option value="'+esc(c.id)+'"'+(c.id===j.contractor_id?' selected':'')+'>'+esc(c.name)+'</option>'))
+      .concat(['<option value="__new__">➕ Add a new contractor…</option>']).join('');
     html += '<div class="m-section"><h3>Schedule &amp; Crew</h3><div class="f-grid">'+
-      '<div class="f"><label>Contractor</label><select id="jf_contractor">'+opts+'</select></div>'+
+      '<div class="f"><label>Contractor</label><select id="jf_contractor" onchange="maybeNewContractor(this)">'+opts+'</select></div>'+
       '<div class="f"><label>Scheduled date</label><input type="date" id="jf_scheduled_date" value="'+esc(j.scheduled_date||'')+'"></div>'+
       '</div><div class="f" style="margin-top:10px;"><label>Progress notes</label>'+
       '<textarea id="jf_progress_notes" placeholder="e.g. front done, back half left; client wants extra mulch">'+esc(j.progress_notes||'')+'</textarea></div></div>';
@@ -1068,12 +1088,22 @@ function nextJobNumber(){
 
 async function approveJob(){
   const j = getJob(S.currentId);
-  const names = S.contractors.filter(c=>c.active).map((c,i)=>(i+1)+'. '+c.name).join('\n');
+  const activeCrew = S.contractors.filter(c=>c.active);
+  const names = activeCrew.map((c,i)=>(i+1)+'. '+c.name).join('\n');
   let contractor = null;
-  if (S.contractors.filter(c=>c.active).length){
-    const pick = prompt('Assign a contractor?\n\n' + names + '\n\nType a number, or leave blank to assign later:');
-    if (pick && !isNaN(+pick)){
-      contractor = S.contractors.filter(c=>c.active)[+pick-1] || null;
+  const pick = prompt('Assign a contractor?\n\n' + names + '\n\nType a number, type a NEW name to add someone, or leave blank to assign later:');
+  if (pick && pick.trim()){
+    if (!isNaN(+pick)){
+      contractor = activeCrew[+pick-1] || null;
+    } else {
+      const nm = pick.trim();
+      contractor = S.contractors.find(c => c.name.toLowerCase() === nm.toLowerCase()) || null;
+      if (!contractor){
+        const rows = await api('rag_contractors', {method:'POST', body:{name:nm}, headers:{Prefer:'return=representation'}});
+        contractor = Array.isArray(rows) ? rows[0] : rows;
+        S.contractors.push(contractor);
+        toast(nm + ' added to the crew');
+      }
     }
   }
   const date = prompt('Schedule date? (YYYY-MM-DD, or leave blank to schedule later)', '');
