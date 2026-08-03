@@ -929,7 +929,7 @@ function wirePricingCalc(){
     const suggested = sup + con + g('materials_est') + g('other_costs');
     const qt = g('quote_total');
     line.innerHTML = 'Supervisor: <b>'+money(sup)+'</b> &nbsp;·&nbsp; Contractors: <b>'+money(con)+'</b> &nbsp;·&nbsp; Cost build-up: <b>'+money(suggested)+'</b>'+
-      (qt ? ' &nbsp;·&nbsp; Quoted: <b>'+money(qt)+'</b> &nbsp;·&nbsp; Margin over costs: <b>'+money(qt - (con + g('materials_est') + g('other_costs')))+'</b>' :
+      (qt ? ' &nbsp;·&nbsp; Quoted: <b>'+money(qt)+'</b> &nbsp;·&nbsp; Margin over costs: <b>'+money(qt - suggested)+'</b>' :
       ' &nbsp;·&nbsp; <span style="font-size:13px;">Type your quote total, or tap</span> <button class="btn-mini" onclick="useSuggested()">Use this number</button>');
   };
   ids.forEach(k=>{ const el=document.getElementById('jf_'+k); if(el) el.addEventListener('input',upd); });
