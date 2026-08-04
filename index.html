@@ -465,7 +465,14 @@ const STATUS_LABEL = {
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function money(n){ if(n==null||n==='') return '—'; return '$' + Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); }
 function num(v){ const n = parseFloat(v); return isNaN(n) ? 0 : n; }
-function fdate(d){ if(!d) return '—'; const dt = new Date(d); return dt.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}); }
+function fdate(d){
+  if(!d) return '—';
+  let dt;
+  if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)){
+    const p = d.split('-'); dt = new Date(+p[0], +p[1]-1, +p[2]);   // date-only: treat as local, not UTC
+  } else dt = new Date(d);
+  return dt.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+}
 function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.style.display='block'; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display='none',2600); }
 function pillHtml(st){ return '<span class="pill '+esc(st)+'">'+esc(STATUS_LABEL[st]||st)+'</span>'; }
 
@@ -899,13 +906,20 @@ function buildJobBody(j){
 
   // --- payment (once active or done) ---
   if (isActive || (isDone && j.status!=='declined')){
+    const methodSel = (id, cur) => '<div class="f"><label>'+(id==='jf_deposit_method'?'Deposit method':'Payment method')+'</label><select id="'+id+'">'+
+        ['','Cash','Check','Venmo','Zelle','Card','Other'].map(m=>'<option'+(m===(cur||'')?' selected':'')+'>'+m+'</option>').join('')+'</select></div>';
     html += '<div class="m-section"><h3>Money In &amp; Out</h3><div class="f-grid">'+
       fld('total_payment','Total payment ($)','number', j.total_payment!=null?j.total_payment:j.quote_total)+
       fld('deposit_amount','Deposit received ($)','number',j.deposit_amount)+
+      '<div class="f"><label>Deposit received on</label><input type="date" id="jf_deposit_date" value="'+esc(j.deposit_date||'')+'"></div>'+
+      methodSel('jf_deposit_method', j.deposit_method)+
       fld('materials_actual','Materials actual ($)','number', j.materials_actual!=null?j.materials_actual:j.materials_est)+
-      '<div class="f"><label>Payment method</label><select id="jf_payment_method">'+
-        ['','Cash','Check','Venmo','Zelle','Card','Other'].map(m=>'<option'+(m===(j.payment_method||'')?' selected':'')+'>'+m+'</option>').join('')+
-      '</select></div>'+
+      methodSel('jf_payment_method', j.payment_method)+
+      '<div class="f"><label>Full payment received on</label><input type="date" id="jf_payment_date" value="'+esc(j.payment_date||'')+'"></div>'+
+      '<div class="f"><label>Receipt</label><div style="display:flex;align-items:center;gap:10px;padding-top:6px;">'+
+        '<label style="display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer;"><input type="checkbox" id="jf_receipt_sent"'+(j.receipt_sent?' checked':'')+'> Sent</label>'+
+        '<button type="button" class="btn-mini" onclick="openReceipt()">🧾 Receipt &amp; Thank-You</button>'+
+      '</div></div>'+
       '</div>'+
       '<div style="margin-top:14px;"><label style="display:block;font-weight:600;font-size:13px;color:var(--rag-pine);margin-bottom:6px;">Contractor payments</label>'+
       '<div id="cpRows"></div>'+
@@ -1035,7 +1049,12 @@ function collectFields(){
   if (val('internal_notes')!==undefined) out.internal_notes = val('internal_notes') || null;
   if (val('progress_notes')!==undefined) out.progress_notes = val('progress_notes') || null;
   if (val('payment_method')!==undefined) out.payment_method = val('payment_method') || null;
+  if (val('deposit_method')!==undefined) out.deposit_method = val('deposit_method') || null;
   if (val('scheduled_date')!==undefined) out.scheduled_date = val('scheduled_date') || null;
+  if (val('deposit_date')!==undefined) out.deposit_date = val('deposit_date') || null;
+  if (val('payment_date')!==undefined) out.payment_date = val('payment_date') || null;
+  const rcpt = document.getElementById('jf_receipt_sent');
+  if (rcpt) out.receipt_sent = rcpt.checked;
   const cEl = document.getElementById('jf_contractor');
   if (cEl){
     out.contractor_id = cEl.value || null;
@@ -1287,6 +1306,69 @@ BIZ.area,
   return out.filter(l=>l!=='REMOVE').join('\n');
 }
 
+function makeThankYou(j){
+  const first = (j.client_name||'there').split(' ')[0];
+  const amt = j.total_payment!=null ? money(j.total_payment) : (j.quote_total!=null ? money(j.quote_total) : '');
+  const when = j.payment_date ? fdate(j.payment_date) : fdate(new Date().toISOString().slice(0,10));
+  return [
+'Subject: Thank you from Rent a Grandson! (receipt attached)',
+'',
+'Hi ' + first + ',',
+'',
+'Thank you so much for choosing Rent a Grandson for your ' + (j.service_type||'project').toLowerCase() + '! It was a pleasure helping out' + (j.street ? ' at ' + j.street : '') + ', and we hope everything looks exactly the way you wanted.',
+'',
+'Your payment' + (amt ? ' of ' + amt : '') + (j.payment_method ? ' by ' + j.payment_method.toLowerCase() : '') + ' was received on ' + when + ' — your receipt is attached for your records.',
+'',
+'If anything needs a touch-up, or if another project comes up down the road, just reply to this email or call/text us at ' + BIZ.phone + '. And if you know a neighbor, friend, or family member who could use a hand, we\'d be honored by the referral — word of mouth is how our little business grows.',
+'',
+'Thanks again for supporting a locally owned business!',
+'',
+'Warm regards,',
+'The Rent a Grandson Crew',
+BIZ.phone + ' · ' + BIZ.email,
+BIZ.tagline
+  ].join('\n');
+}
+function printReceipt(){
+  const j = jobForDocs();
+  const {rows, total} = docRows(j);
+  const paidAmt = j.total_payment!=null ? num(j.total_payment) : total;
+  const dep = num(j.deposit_amount);
+  const paidWhen = j.payment_date ? fdate(j.payment_date) : fdate(new Date().toISOString().slice(0,10));
+  const w = window.open('','_blank');
+  w.document.write('<!DOCTYPE html><html><head><title>Receipt '+esc(j.invoice_number||j.job_number||'')+'</title>'+
+  PRINT_CSS +
+  '<body>'+
+  printHeader('Receipt', j.invoice_number||j.job_number||'') +
+  '<table class="meta"><tr><td><b>Received from:</b> '+esc(j.client_name||'')+'</td><td><b>Payment date:</b> '+paidWhen+'</td></tr>'+
+  '<tr><td><b>Job address:</b> '+esc([j.street,j.city,j.state,j.zip].filter(Boolean).join(', '))+'</td>'+
+  '<td><b>Method:</b> '+esc(j.payment_method||'—')+'</td></tr>'+
+  (j.scheduled_date?'<tr><td><b>Job date:</b> '+fdate(j.scheduled_date)+'</td><td><b>Service:</b> '+esc(j.service_type||'')+'</td></tr>':'<tr><td colspan="2"><b>Service:</b> '+esc(j.service_type||'')+'</td></tr>')+
+  '</table>'+
+  '<table><tr><th>Item</th><th class="amt">Amount</th></tr>'+
+  rows.map(r=>'<tr><td>'+esc(r[0])+'</td><td class="amt">'+money(r[1])+'</td></tr>').join('')+
+  (dep?'<tr><td>Deposit received'+(j.deposit_date?' ('+fdate(j.deposit_date)+(j.deposit_method?', '+esc(j.deposit_method):'')+')':'')+'</td><td class="amt">'+money(dep)+'</td></tr>':'')+
+  '<tr class="tot"><td>Total paid</td><td class="amt">'+money(paidAmt)+'</td></tr>'+
+  '</table>'+
+  '<div style="display:inline-block;border:3px solid #2C4A33;color:#2C4A33;font-family:Bitter,Georgia,serif;font-weight:700;font-size:22px;letter-spacing:4px;padding:6px 22px;border-radius:8px;transform:rotate(-4deg);margin:6px 0;">PAID</div>'+
+  '<div class="foot">Thank you for your business — and for supporting a locally owned company!<br>'+esc(BIZ.phone)+' · '+esc(BIZ.email)+' · '+esc(BIZ.area)+'</div>'+
+  '<script>window.onload=function(){window.print();}<\/script></body></html>');
+  w.document.close();
+}
+function openReceipt(){
+  const j = jobForDocs();
+  document.getElementById('docTitle').textContent = 'Receipt & Thank-You — ' + (j.client_name||'') + (j.job_number?' · '+j.job_number:'');
+  document.getElementById('docBody').innerHTML =
+    '<div class="m-section"><h3>Thank-You Email <span class="tag">edit before sending</span></h3>'+
+    '<textarea class="doc-box" id="docThanks"></textarea>'+
+    '<div class="doc-actions">'+
+      '<button class="btn-2" onclick="copyDoc(\'docThanks\')">Copy</button>'+
+      '<button class="btn-o" onclick="dlDoc(\'docThanks\',\'thank-you\')">Download .md</button>'+
+      '<button class="btn" onclick="printReceipt()">🧾 Printable Receipt (PDF)</button>'+
+    '</div></div>';
+  document.getElementById('docThanks').value = makeThankYou(j);
+  document.getElementById('docOverlay').classList.add('open');
+}
 function openDocs(){
   const j = jobForDocs();
   const email = makeQuoteEmail(j);
