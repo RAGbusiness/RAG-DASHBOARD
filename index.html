@@ -242,6 +242,11 @@ tr.clickable:hover td{background:var(--rag-forest-10);}
 .kv{display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:8px 20px; font-size:14.5px;}
 .kv b{color:var(--rag-pine);}
 .kv .full{grid-column:1/-1;}
+.req-edit{margin-top:14px; padding-top:14px; border-top:1px solid #E2DCCF;}
+.req-edit input:disabled{background:var(--rag-tan-30); color:var(--rag-gray);}
+.req-desc{margin-top:14px;}
+.req-desc textarea{line-height:1.5; overflow:hidden;}
+.req-actions{display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;}
 .photo-grid{display:flex; flex-wrap:wrap; gap:10px; margin-top:10px;}
 .photo-grid a{display:block; width:96px; height:96px; border-radius:8px; overflow:hidden; border:1px solid #CFC8B8;}
 .photo-grid img{width:100%; height:100%; object-fit:cover; display:block;}
@@ -846,6 +851,7 @@ function openJob(id){
   document.getElementById('jmBody').innerHTML = buildJobBody(j);
   initCpRows(j); wirePricingCalc(); wirePaymentCalc();
   document.getElementById('jobOverlay').classList.add('open');
+  fitHeight(document.getElementById('jf_job_description'));
   window.scrollTo({top:0});
 }
 function closeJob(){ document.getElementById('jobOverlay').classList.remove('open'); S.currentId=null; }
@@ -868,10 +874,10 @@ function buildJobBody(j){
     '<div><b>Timeline:</b> '+esc(j.timeline||'—')+'</div>'+
     '<div><b>Heard about us:</b> '+esc(j.referral||'—')+'</div>'+
     (j.yard_details?'<div class="full"><b>Yard notes:</b> '+esc(j.yard_details)+'</div>':'')+
-    '<div class="full"><b>Job description:</b> '+esc(j.job_description||'—')+'</div>'+
     (j.prepared_by?'<div class="full"><b>Prepared by (team):</b> '+esc(j.prepared_by)+'</div>':'')+
     '<div class="full"><b>Submitted:</b> '+fdate(j.submitted_at)+'</div>'+
     '</div>'+
+    requestEditor(j)+
     (photos?'<div class="photo-grid">'+photos+'</div>':'<p style="font-size:13.5px;color:var(--rag-gray);margin:10px 0 0;">No photos attached.</p>')+
     '</div>';
 
@@ -954,6 +960,73 @@ function buildJobBody(j){
     actions += '<button class="btn-o" style="border-color:#8a2f2f;color:#8a2f2f;" onclick="deleteJob()">🗑 Delete Permanently</button>';
   html += '<div class="action-bar">'+actions+'</div>';
   return html;
+}
+
+// Details from the request that the team can correct. Values match the website form.
+const REQUEST_FIELDS = ['client_name','phone','email','preferred_contact','best_time','street','city','state','zip',
+                        'service_type','yard_size','timeline','referral','yard_details','prepared_by','job_description'];
+const SERVICES = ['Mowing','Yard cleanup / leaf removal','Weeding & bed maintenance','Trimming & pruning','Mulching / planting',
+                  'Gutter cleaning','Hauling / junk removal','Light repairs / odd jobs','Pressure washing','Loading / heavy lifting','Snow removal'];
+const CONTACT_BY = ['Phone call','Text message','Email'];
+const TIMELINES = ['As soon as possible','This week','Within two weeks','This month','Just planning ahead / flexible','Recurring / ongoing service'];
+const YARD_SIZES = ['Small (city lot / townhome)','Medium (standard suburban yard)','Large (half acre+)','Very large (acre+)'];
+
+function requestEditor(j){
+  // Un-archiving finds the client's marketing-list entry by these three, so they stay fixed while archived
+  const locked = j.status==='archived';
+  const text = (key,label,attrs) => '<div class="f"><label for="jf_'+key+'">'+label+'</label>'+
+    '<input type="text" id="jf_'+key+'" value="'+esc(j[key])+'" '+(attrs||'')+'></div>';
+  const pick = (key,label,options) => {
+    const cur = j[key]||'';
+    const all = [''].concat(options, cur && !options.includes(cur) ? [cur] : []);   // keep older answers
+    return '<div class="f"><label for="jf_'+key+'">'+label+'</label><select id="jf_'+key+'">'+
+      all.map(o=>'<option value="'+esc(o)+'"'+(o===cur?' selected':'')+'>'+esc(o||'—')+'</option>').join('')+'</select></div>';
+  };
+  const lock = locked ? 'disabled' : '';
+  return '<div class="f req-desc"><label for="jf_job_description">Job description</label>'+
+    '<textarea id="jf_job_description" oninput="fitHeight(this)">\n'+esc(j.job_description)+'</textarea>'+
+    '<div class="hint">The client sees this on the quote and invoice.</div></div>'+
+    '<div class="req-edit" id="reqEdit" hidden><div class="f-grid">'+
+      text('client_name','Name',lock)+
+      text('phone','Phone','inputmode="tel" '+lock)+
+      text('email','Email','inputmode="email" autocapitalize="none" '+lock)+
+      pick('preferred_contact','Reach by',CONTACT_BY)+
+      text('best_time','Best time to reach')+
+      text('street','Street')+
+      text('city','City')+
+      text('state','State')+
+      text('zip','ZIP','inputmode="numeric"')+
+      text('service_type','Service','list="serviceList"')+
+      pick('yard_size','Yard size',YARD_SIZES)+
+      pick('timeline','Timeline',TIMELINES)+
+      text('referral','Heard about us')+
+      text('yard_details','Yard notes')+
+      text('prepared_by','Prepared by (team)')+
+    '</div><datalist id="serviceList">'+SERVICES.map(s=>'<option value="'+esc(s)+'">').join('')+'</datalist>'+
+    (locked?'<p class="hint" style="font-size:13px;color:var(--rag-gray);margin:8px 0 0;">To change the name, phone or email, unarchive the job first.</p>':'')+
+    '</div>'+
+    '<div class="req-actions"><button type="button" class="btn-mini" onclick="saveJob()">💾 Save</button>'+
+    '<button type="button" class="btn-mini" id="reqToggle" aria-expanded="false" aria-controls="reqEdit" onclick="toggleRequestEdit()">✎ Edit customer &amp; job details</button></div>';
+}
+function toggleRequestEdit(){
+  const box = document.getElementById('reqEdit'), btn = document.getElementById('reqToggle');
+  box.hidden = !box.hidden;
+  btn.setAttribute('aria-expanded', String(!box.hidden));
+  btn.textContent = box.hidden ? '✎ Edit customer & job details' : 'Hide details';
+}
+function fitHeight(el){ el.style.height = 'auto'; el.style.height = (el.scrollHeight + 2) + 'px'; }
+
+// Only what was actually changed, so saving a price never rewrites the request
+function changedRequestFields(j){
+  const out = {};
+  REQUEST_FIELDS.forEach(k=>{
+    const el = document.getElementById('jf_'+k);
+    if (!el || el.disabled) return;
+    const now = el.value.trim();
+    const was = String(j[k]==null ? '' : j[k]).replace(/\r\n?/g,'\n').trim();
+    if (now !== was) out[k] = now || null;
+  });
+  return out;
 }
 
 function fld(key,label,type,val){
@@ -1041,7 +1114,7 @@ function wirePaymentCalc(recalcOnly){
 function collectFields(){
   const val = id => { const el = document.getElementById('jf_'+id); return el ? el.value : undefined; };
   const numOrNull = v => (v===''||v==null) ? null : num(v);
-  const out = {};
+  const out = changedRequestFields(getJob(S.currentId) || {});
   const numeric = ['labor_hours','labor_rate','contractor_hours','contractor_rate','labor_flat','road_miles','mile_rate','materials_est','other_costs','quote_total',
                    'total_payment','deposit_amount','materials_actual'];
   numeric.forEach(k=>{ const v = val(k); if (v!==undefined) out[k]=numOrNull(v); });
@@ -1096,9 +1169,11 @@ async function patchJob(id, fields){
 async function saveJob(){
   if (!S.currentId) return;
   try{
+    const editing = !document.getElementById('reqEdit').hidden;
     await patchJob(S.currentId, collectFields());
     toast('Saved');
     openJob(S.currentId);
+    if (editing) toggleRequestEdit();   // stay where they were
   }catch(e){ console.error(e); toast('Save failed — check connection'); }
 }
 
@@ -1456,7 +1531,7 @@ function printQuote(){
   '<table class="meta"><tr><td><b>Prepared for:</b> '+esc(j.client_name||'')+'</td><td><b>Date:</b> '+new Date().toLocaleDateString('en-US')+'</td></tr>'+
   '<tr><td><b>Job address:</b> '+esc([j.street,j.city,j.state,j.zip].filter(Boolean).join(', '))+'</td>'+
   '<td><b>Service:</b> '+esc(j.service_type||'')+'</td></tr></table>'+
-  (j.job_description?'<p style="background:#F2ECE0;border-left:4px solid #6B7B4A;padding:10px 14px;border-radius:8px;font-size:14.5px;">'+esc(j.job_description)+'</p>':'')+
+  (j.job_description?'<p style="background:#F2ECE0;border-left:4px solid #6B7B4A;padding:10px 14px;border-radius:8px;font-size:14.5px;white-space:pre-wrap;">'+esc(j.job_description)+'</p>':'')+
   '<table><tr><th>Item</th><th class="amt">Amount</th></tr>'+
   rows.map(r=>'<tr><td>'+esc(r[0])+'</td><td class="amt">'+money(r[1])+'</td></tr>').join('')+
   '<tr class="tot"><td>Quote total</td><td class="amt">'+money(total)+'</td></tr>'+
@@ -1476,7 +1551,7 @@ function printInvoice(){
   '<table class="meta"><tr><td><b>Bill to:</b> '+esc(j.client_name||'')+'</td><td><b>Date:</b> '+new Date().toLocaleDateString('en-US')+'</td></tr>'+
   '<tr><td><b>Job address:</b> '+esc([j.street,j.city,j.state,j.zip].filter(Boolean).join(', '))+'</td>'+
   '<td><b>Service:</b> '+esc(j.service_type||'')+'</td></tr></table>'+
-  (j.job_description?'<p style="background:#F2ECE0;border-left:4px solid #6B7B4A;padding:10px 14px;border-radius:8px;font-size:14.5px;">'+esc(j.job_description)+'</p>':'')+
+  (j.job_description?'<p style="background:#F2ECE0;border-left:4px solid #6B7B4A;padding:10px 14px;border-radius:8px;font-size:14.5px;white-space:pre-wrap;">'+esc(j.job_description)+'</p>':'')+
   '<table><tr><th>Item</th><th class="amt">Amount</th></tr>'+
   rows.map(r=>'<tr><td>'+esc(r[0])+'</td><td class="amt">'+money(r[1])+'</td></tr>').join('')+
   '<tr class="tot"><td>Total due</td><td class="amt">'+money(total)+'</td></tr>'+
