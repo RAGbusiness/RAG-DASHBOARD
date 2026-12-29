@@ -276,7 +276,7 @@ tr.clickable:hover td{background:var(--rag-forest-10);}
 .pin-card h2{margin:0 0 6px; font-size:24px;}
 .pin-card p{font-size:14px; color:var(--rag-gray); margin:0 0 18px;}
 .pin-card input{
-  width:100%; text-align:center; font-size:22px; letter-spacing:6px; font-weight:600;
+  width:100%; text-align:center; font-size:20px; letter-spacing:2px; font-weight:600;
   padding:12px; border:1px solid #CFC8B8; border-radius:8px; outline:none; margin-bottom:14px;
 }
 .pin-card input:focus{border-color:var(--rag-moss); box-shadow:0 0 0 3px rgba(107,123,74,0.18);}
@@ -321,9 +321,12 @@ tr.clickable:hover td{background:var(--rag-forest-10);}
   <div class="pin-card">
     <img src="https://raw.githubusercontent.com/JustinTrolle/RAG-Images/58acd97288640f23ca49c9949814a5c84b2bf5c6/RAG_logo_green_transparent.png" alt="Rent a Grandson">
     <h2>RAG Business Hub</h2>
-    <p>Team access only — enter the team PIN to open the dashboard.</p>
-    <input type="password" id="pinInput" inputmode="numeric" autocomplete="off" placeholder="••••">
-    <button class="btn" style="width:100%;" onclick="checkPin()">Open Dashboard</button>
+    <p>Team access only — enter the team password to open the dashboard.</p>
+    <form onsubmit="checkPin(event)">
+      <input type="text" name="username" autocomplete="username" value="RAG Business Hub" style="display:none;" readonly>
+      <input type="password" id="pinInput" aria-label="Team password" autocomplete="current-password" required>
+      <button class="btn" id="pinBtn" type="submit" style="width:100%;">Open Dashboard</button>
+    </form>
     <div class="pin-err" id="pinErr">That's not it — try again.</div>
   </div>
 </div>
@@ -338,6 +341,7 @@ tr.clickable:hover td{background:var(--rag-forest-10);}
   <div class="t-actions">
     <span class="sync-dot" id="syncDot">Loading…</span>
     <button class="btn-ghost" onclick="loadAll(true)">↻ Refresh</button>
+    <button class="btn-ghost" onclick="signOut()">Sign out</button>
   </div>
 </div>
 
@@ -436,16 +440,7 @@ tr.clickable:hover td{background:var(--rag-forest-10);}
   <div class="panel" id="panel-receipts">
     <p class="section-eyebrow">For tax season</p>
     <h2 class="section-title">Receipts</h2>
-    <div id="rcSignIn" class="card rc-signin" style="display:none;">
-      <h3>Sign in to see receipts</h3>
-      <p style="margin-top:0; color:var(--rag-gray); font-size:14.5px;">Receipts are private, so they have their own sign-in on top of the team PIN.</p>
-      <form id="rcForm" onsubmit="rcSignIn(event)">
-        <div class="f"><label for="rcEmail">Email</label><input id="rcEmail" type="email" autocomplete="username" required></div>
-        <div class="f"><label for="rcPass">Password</label><input id="rcPass" type="password" autocomplete="current-password" required></div>
-        <div id="rcSignErr" class="warn-line" style="display:none;"></div>
-        <button class="btn" id="rcSignBtn" type="submit" style="margin-top:12px;">Sign in</button>
-      </form>
-    </div>
+    <div id="rcNote" class="warn-line" style="display:none;"></div>
     <div id="rcMain" style="display:none;">
       <div id="rcYears"></div>
       <label class="rc-drop" id="rcDrop">
@@ -453,6 +448,8 @@ tr.clickable:hover td{background:var(--rag-forest-10);}
         <b id="rcDropTitle">Add receipts</b>
         <span id="rcDropSub"></span>
       </label>
+      <p style="margin:-6px 0 18px;"><button class="btn-2" onclick="document.getElementById('rcFolder').click()">📁 Upload a whole folder</button>
+        <input type="file" id="rcFolder" webkitdirectory multiple style="display:none;" onchange="rcUpload(this.files)"></p>
       <div id="rcUploadMsg"></div>
       <div class="stat-grid" id="rcStats"></div>
       <div class="rc-bar">
@@ -464,7 +461,6 @@ tr.clickable:hover td{background:var(--rag-forest-10);}
       <div class="action-bar" style="margin-top:22px;">
         <button class="btn" id="rcZipBtn" onclick="rcExportZip()">⬇ Download everything for taxes</button>
         <button class="btn-2" onclick="rcExportCSV()">⬇ Spreadsheet only</button>
-        <button class="btn-o" onclick="rcSignOut()">Sign out of receipts</button>
       </div>
     </div>
   </div>
@@ -514,7 +510,6 @@ tr.clickable:hover td{background:var(--rag-forest-10);}
 // ================================================================
 const SUPA_URL = "https://vzwpdsnxstazpfukdbak.supabase.co";
 const SUPA_KEY = "sb_publishable_boHol6--f9_CgCSq1jyaSg_OuI42zyv";
-const TEAM_PIN = "1817";
 const BIZ = {
   name:  "Rent a Grandson",
   tagline: "Your friendly neighborhood helper",
@@ -568,18 +563,26 @@ async function api(path, opts){
 }
 
 // ================================================================
-// PIN GATE
+// TEAM PASSWORD — checked by the database, never stored in this page
 // ================================================================
-function checkPin(){
-  const v = document.getElementById('pinInput').value.trim();
-  if (v === TEAM_PIN){
-    document.getElementById('pinGate').style.display = 'none';
-    loadAll(true);
-  } else {
-    document.getElementById('pinErr').style.display = 'block';
-  }
+function gate(on, msg){
+  document.getElementById('pinGate').style.display = on ? 'flex' : 'none';
+  const e = document.getElementById('pinErr'); e.textContent = msg||''; e.style.display = msg?'block':'none';
 }
-document.getElementById('pinInput').addEventListener('keydown', e => { if(e.key==='Enter') checkPin(); });
+async function checkPin(ev){
+  ev.preventDefault();
+  const el = document.getElementById('pinInput'), btn = document.getElementById('pinBtn');
+  btn.disabled = true; gate(true);
+  try{
+    await rcAuth('password', {email:TEAM_LOGIN, password:el.value});
+    el.value = ''; gate(false); loadAll(true);
+    if (S.tab==='receipts') openReceipts();
+  }catch(err){
+    gate(true, err.code==='invalid_credentials' ? 'That\'s not it — try again.'
+      : err.status===429 ? 'Too many tries. Wait a few minutes, then try again.'
+      : 'Could not check the password. Check your connection and try again.');
+  }finally{ btn.disabled = false; }
+}
 
 // ================================================================
 // DATA LOAD
@@ -1631,12 +1634,13 @@ function printInvoice(){
 
 // ================================================================
 // RECEIPTS — private, for tax season
-// Kept in a different database from the jobs, behind a real sign-in. The key
-// below only names the project: the database itself refuses anyone who isn't
-// signed in and on the receipts access list.
+// Kept in a different database from the jobs, opened by the team password. The
+// key below only names the project: the database itself refuses anyone who
+// isn't signed in and on the receipts access list.
 // ================================================================
 const RC_URL = "https://nyhyczqmmwrjuzbdeaqr.supabase.co";
 const RC_KEY = "sb_publishable_VR88qFHyBvYF-ISr5k5Hqg_1nvdaJx4";
+const TEAM_LOGIN = 'team@ragservices.us';   // the shared login's name in Supabase, not a mailbox
 const RC_BUCKET = 'rag-receipts';
 const RC_STORE = 'rag-receipts-session';
 const RC_CATS = ['Materials & supplies','Tools & equipment','Gas & vehicle','Dump & disposal fees','Contractors & labor',
@@ -1644,9 +1648,9 @@ const RC_CATS = ['Materials & supplies','Tools & equipment','Gas & vehicle','Dum
 const R = { list:[], year:null, loaded:false, busy:false, openId:null };
 
 // --- Sign-in ---
-function rcSession(){ try{ return JSON.parse(localStorage.getItem(RC_STORE)); }catch(e){ return null; } }
+function rcSession(){ try{ return JSON.parse(sessionStorage.getItem(RC_STORE)); }catch(e){ return null; } }
 function rcKeep(d){
-  localStorage.setItem(RC_STORE, JSON.stringify({ access:d.access_token, refresh:d.refresh_token, until:Date.now()+(d.expires_in-60)*1000 }));
+  sessionStorage.setItem(RC_STORE, JSON.stringify({ access:d.access_token, refresh:d.refresh_token, until:Date.now()+(d.expires_in-60)*1000 }));
 }
 async function rcAuth(grant, body){
   const res = await fetch(RC_URL+'/auth/v1/token?grant_type='+grant, {
@@ -1669,10 +1673,12 @@ async function rcToken(){
   }).finally(()=>{ rcRefreshing=null; });
   return rcRefreshing;
 }
-function rcSignedOut(){
-  localStorage.removeItem(RC_STORE);
-  R.list=[]; R.loaded=false; rcClose(); rcShow(false);
-  const e = new Error('Please sign in again'); e.signedOut = true; return e;
+function rcSignedOut(msg){
+  sessionStorage.removeItem(RC_STORE);
+  R.list=[]; R.loaded=false; rcClose(); rcShow('');
+  document.getElementById('rcList').innerHTML = document.getElementById('rcCats').innerHTML = '';
+  gate(true, msg||'You were signed out. Enter the password again.');
+  const e = new Error('Signed out'); e.signedOut = true; return e;
 }
 async function rcFetch(path, opts){
   opts = opts || {};
@@ -1691,37 +1697,22 @@ async function rcDb(path, method, body){
   const t = await res.text();
   return t ? JSON.parse(t) : null;
 }
-function rcShow(on){
-  document.getElementById('rcMain').style.display = on ? 'block' : 'none';
-  document.getElementById('rcSignIn').style.display = on ? 'none' : 'block';
+function rcShow(note){   // no note: show the receipts
+  const n = document.getElementById('rcNote'); n.textContent = note||''; n.style.display = note?'block':'none';
+  document.getElementById('rcMain').style.display = note==null ? 'block' : 'none';
 }
-function rcSignMsg(m){ const e=document.getElementById('rcSignErr'); e.textContent=m; e.style.display=m?'block':'none'; }
-async function rcSignIn(ev){
-  ev.preventDefault();
-  const btn = document.getElementById('rcSignBtn'); btn.disabled = true; rcSignMsg('');
-  try{
-    await rcAuth('password', {email:document.getElementById('rcEmail').value.trim(), password:document.getElementById('rcPass').value});
-    document.getElementById('rcPass').value = '';
-    await openReceipts();
-  }catch(err){
-    rcSignMsg(err.code==='invalid_credentials' ? 'That email and password don\'t match. Try again.'
-      : err.status===429 ? 'Too many tries. Wait a minute and try again.'
-      : err.status ? err.message : 'Could not reach the receipts. Check your connection and try again.');
-  }finally{ btn.disabled = false; }
-}
-async function rcSignOut(){
+async function signOut(){
   try{ await rcFetch('/auth/v1/logout?scope=local', {method:'POST'}); }catch(e){}
-  rcSignedOut();
+  S.jobs=[]; S.contractors=[]; S.marketing=[]; closeJob(); renderAll();
+  rcSignedOut(' ');
 }
 
 // --- Load ---
 async function openReceipts(){
-  if (!rcSession()){ rcShow(false); return; }
   try{
     const access = await rcDb('rag_receipt_access?select=name');
     if (!access.length){
-      rcSignedOut();
-      rcSignMsg('You\'re signed in, but this login hasn\'t been given access to receipts yet.');
+      rcShow('This login hasn\'t been given access to receipts yet.');
       return;
     }
     // 1,000 rows is the most the database returns at once
@@ -1732,10 +1723,10 @@ async function openReceipts(){
     } while (page.length===1000);
     R.list = all; R.loaded = true;
     if (!R.year){ const n=new Date(); R.year = n.getFullYear() - (n.getMonth()<4 ? 1 : 0); }  // Jan–Apr: still finishing last year
-    rcSignMsg(''); rcShow(true); rcRender();
+    rcShow(); rcRender();
   }catch(err){
     console.error(err);
-    if (!err.signedOut) toast('Could not load receipts. Check your connection.');
+    if (!err.signedOut && !R.loaded) rcShow('Could not load the receipts. Check your connection, then tap Receipts again.');
   }
 }
 
@@ -1799,46 +1790,66 @@ async function rcShrink(file, type){
   }catch(e){ return {blob:file, type:type}; }
 }
 async function rcUpload(files){
-  files = [...files];
-  document.getElementById('rcFiles').value = '';
-  if (!files.length) return;
+  files = [...files].filter(f=>!/^(\.|~\$|Thumbs\.db$|desktop\.ini$)/i.test(f.name));   // hidden files that computers leave in folders
+  document.getElementById('rcFiles').value = document.getElementById('rcFolder').value = '';
   if (R.busy){ toast('Still uploading the last batch'); return; }
+  if (!files.length){ toast('No photos or PDFs in there'); return; }
   R.busy = true;
-  const year = R.year, msg = document.getElementById('rcUploadMsg'), bad = [];
-  let done = 0, dup = 0;
-  for (let i=0; i<files.length; i++){
-    const f = files[i];
-    msg.innerHTML = '<div class="calc-line" style="margin-bottom:18px;">Uploading '+(i+1)+' of '+files.length+'… keep this page open.</div>';
+  const year = R.year, msg = document.getElementById('rcUploadMsg'), bad = [], skip = [], queue = files.slice(), hashes = new Set(R.list.map(r=>r.file_hash));
+  let done = 0, dup = 0, seen = 0, out = false;
+  const progress = ()=>{ msg.innerHTML = '<div class="calc-line" style="margin-bottom:18px;">Uploading… '+seen+' of '+files.length+' done. Keep this page open.</div>'; };
+  progress();
+  async function one(f){
+    const type = f.type || RC_EXT[f.name.split('.').pop().toLowerCase()] || '';
+    if (!/^image\//.test(type) && type!=='application/pdf'){ skip.push(f.name); return; }
+    const hash = await rcHash(f);
+    if (hashes.has(hash)){ dup++; return; }
+    hashes.add(hash);
+    const s = await rcShrink(f, type);
+    if (s.blob.size > 20971520){ bad.push(f.name+' (over 20 MB)'); return; }
+    const path = crypto.randomUUID()+'.'+(Object.keys(RC_EXT).find(k=>RC_EXT[k]===s.type) || 'img');
+    // subfolder names often say what the receipts are, so keep them as the note
+    const sub = (f.webkitRelativePath||f.rcPath||'').split('/').slice(1,-1).join(' / ');
+    await rcFetch('/storage/v1/object/'+RC_BUCKET+'/'+path, {method:'POST', headers:{'Content-Type':s.type}, body:s.blob});
     try{
-      const type = f.type || RC_EXT[f.name.split('.').pop().toLowerCase()] || '';
-      if (!/^image\//.test(type) && type!=='application/pdf'){ bad.push(f.name+' (not a photo or PDF)'); continue; }
-      const hash = await rcHash(f);
-      if (R.list.some(r=>r.file_hash===hash)){ dup++; continue; }
-      const s = await rcShrink(f, type);
-      if (s.blob.size > 20971520){ bad.push(f.name+' (over 20 MB)'); continue; }
-      const ext = Object.keys(RC_EXT).find(k=>RC_EXT[k]===s.type) || 'img';
-      const path = crypto.randomUUID()+'.'+ext;
-      await rcFetch('/storage/v1/object/'+RC_BUCKET+'/'+path, {method:'POST', headers:{'Content-Type':s.type}, body:s.blob});
-      try{
-        const row = await rcDb('rag_receipts','POST',{file_path:path, file_name:f.name, mime_type:s.type, file_hash:hash, tax_year:year});
-        R.list.unshift(row[0]); done++;
-      }catch(err){
-        await rcRemoveFile(path).catch(()=>{});
-        if (err.status===409) dup++; else throw err;
-      }
+      const row = await rcDb('rag_receipts','POST',{file_path:path, file_name:f.name, mime_type:s.type, file_hash:hash, tax_year:year, notes:sub||null});
+      R.list.unshift(row[0]); done++;
     }catch(err){
-      console.error(err);
-      if (err.signedOut){ bad.push('You were signed out, so the rest did not upload'); break; }
-      bad.push(f.name);
+      await rcRemoveFile(path).catch(()=>{});
+      if (err.status===409) dup++; else throw err;
     }
   }
+  async function worker(){
+    let f;
+    while (!out && (f = queue.shift())){
+      try{ await one(f); }
+      catch(err){ console.error(err); if (err.signedOut) out = true; bad.push(f.name); }
+      seen++; if (!out) progress();
+    }
+  }
+  await Promise.all([worker(), worker(), worker()]);
   R.busy = false;
-  const parts = [];
+  bad.push(...queue.map(f=>f.name));
+  const parts = [], few = a=>esc(a.slice(0,8).join(', ')+(a.length>8?' and '+(a.length-8)+' more':''));
   if (done) parts.push(done+' receipt'+(done>1?'s':'')+' saved to '+year+'.');
   if (dup) parts.push(dup+' already here, so skipped.');
+  if (skip.length) parts.push('Skipped because they aren\'t photos or PDFs: '+few(skip)+'.');
   msg.innerHTML = (parts.length?'<div class="calc-line" style="margin-bottom:18px;">'+parts.join(' ')+'</div>':'')+
-    (bad.length?'<div class="warn-line" style="margin-bottom:18px;">Did not upload: '+esc(bad.join(', '))+'. Please try those again.</div>':'');
+    (bad.length?'<div class="warn-line" style="margin-bottom:18px;">'+bad.length+' did not upload: '+few(bad)+'. Upload the same files or folder again; the ones already saved are skipped.</div>':'');
   if (R.loaded) rcRender();
+}
+// Dropped folders have to be opened up by hand
+async function rcDropped(dt){
+  const entries = [...dt.items].map(i=>i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  if (!entries.length) return [...dt.files];
+  const out = [];
+  async function walk(e){
+    if (e.isFile){ const f = await new Promise((y,n)=>e.file(y,n)); f.rcPath = e.fullPath.slice(1); out.push(f); return; }
+    const rd = e.createReader(); let batch;
+    do { batch = await new Promise((y,n)=>rd.readEntries(y,n)); for (const x of batch) await walk(x); } while (batch.length);
+  }
+  for (const e of entries) await walk(e);
+  return out;
 }
 function rcRemoveFile(path){
   return rcFetch('/storage/v1/object/'+RC_BUCKET, {method:'DELETE', headers:{'Content-Type':'application/json'}, body:JSON.stringify({prefixes:[path]})});
@@ -1847,7 +1858,7 @@ function rcRemoveFile(path){
   const d = document.getElementById('rcDrop');
   ['dragenter','dragover'].forEach(e=>d.addEventListener(e, ev=>{ ev.preventDefault(); d.classList.add('over'); }));
   ['dragleave','drop'].forEach(e=>d.addEventListener(e, ev=>{ ev.preventDefault(); d.classList.remove('over'); }));
-  d.addEventListener('drop', ev=>rcUpload(ev.dataTransfer.files));
+  d.addEventListener('drop', ev=>rcDropped(ev.dataTransfer).then(rcUpload).catch(e=>{ console.error(e); toast('Could not read that folder. Use the folder button instead.'); }));
 })();
 
 // --- One receipt ---
@@ -1984,6 +1995,9 @@ function rcBytes(parts){
   parts.forEach(p=>{ p[0]===2 ? v.setUint16(i,p[1],true) : v.setUint32(i,p[1],true); i+=p[0]; });
   return new Uint8Array(v.buffer);
 }
+
+// Reloading the page keeps you signed in; closing the tab signs you out.
+if (rcSession()) rcToken().then(()=>{ gate(false); loadAll(true); }).catch(()=>{});
 </script>
 </body>
 </html>
