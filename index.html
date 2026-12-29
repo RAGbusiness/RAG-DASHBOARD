@@ -282,6 +282,24 @@ tr.clickable:hover td{background:var(--rag-forest-10);}
 .pin-card input:focus{border-color:var(--rag-moss); box-shadow:0 0 0 3px rgba(107,123,74,0.18);}
 .pin-err{color:#B23B3B; font-size:13.5px; margin-top:10px; display:none;}
 
+/* ---------- Receipts ---------- */
+.rc-signin{max-width:420px;}
+.rc-bar{display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-bottom:18px;}
+.rc-bar .search-bar{margin-bottom:0;}
+.rc-bar select{font-family:inherit; font-size:15px; padding:10px 12px; border:1px solid #CFC8B8; border-radius:8px; background:#fff;}
+.rc-drop{
+  display:block; background:#fff; border:2px dashed var(--rag-sage); border-radius:12px;
+  padding:26px 20px; text-align:center; margin-bottom:18px; cursor:pointer;
+}
+.rc-drop:hover,.rc-drop.over{border-color:var(--rag-forest); background:var(--rag-forest-10);}
+.rc-drop:focus-within{border-color:var(--rag-moss); box-shadow:0 0 0 3px rgba(107,123,74,0.18);}
+.rc-drop b{display:block; font-family:'Bitter',Georgia,serif; font-size:19px; color:var(--rag-forest);}
+.rc-drop span{font-size:14px; color:var(--rag-gray);}
+.rc-drop input{position:absolute; width:1px; height:1px; opacity:0;}
+.rc-cats td:last-child,.rc-cats th:last-child{text-align:right;}
+.rc-view{text-align:center;}
+.rc-view img{max-width:100%; max-height:60vh; border-radius:8px; border:1px solid #CFC8B8;}
+
 /* ---------- Toast ---------- */
 #toast{
   position:fixed; bottom:24px; left:50%; transform:translateX(-50%);
@@ -331,6 +349,7 @@ tr.clickable:hover td{background:var(--rag-forest-10);}
   <button class="tab" data-tab="archive" onclick="setTab('archive')">Archive</button>
   <button class="tab" data-tab="marketing" onclick="setTab('marketing')">Marketing List</button>
   <button class="tab" data-tab="contractors" onclick="setTab('contractors')">Contractors</button>
+  <button class="tab" data-tab="receipts" onclick="setTab('receipts'); openReceipts();">Receipts</button>
 </div>
 
 <div class="page">
@@ -413,6 +432,43 @@ tr.clickable:hover td{background:var(--rag-forest-10);}
     <div id="contractorList"></div>
   </div>
 
+  <!-- RECEIPTS -->
+  <div class="panel" id="panel-receipts">
+    <p class="section-eyebrow">For tax season</p>
+    <h2 class="section-title">Receipts</h2>
+    <div id="rcSignIn" class="card rc-signin" style="display:none;">
+      <h3>Sign in to see receipts</h3>
+      <p style="margin-top:0; color:var(--rag-gray); font-size:14.5px;">Receipts are private, so they have their own sign-in on top of the team PIN.</p>
+      <form id="rcForm" onsubmit="rcSignIn(event)">
+        <div class="f"><label for="rcEmail">Email</label><input id="rcEmail" type="email" autocomplete="username" required></div>
+        <div class="f"><label for="rcPass">Password</label><input id="rcPass" type="password" autocomplete="current-password" required></div>
+        <div id="rcSignErr" class="warn-line" style="display:none;"></div>
+        <button class="btn" id="rcSignBtn" type="submit" style="margin-top:12px;">Sign in</button>
+      </form>
+    </div>
+    <div id="rcMain" style="display:none;">
+      <div id="rcYears"></div>
+      <label class="rc-drop" id="rcDrop">
+        <input type="file" id="rcFiles" accept="image/*,application/pdf" multiple onchange="rcUpload(this.files)">
+        <b id="rcDropTitle">Add receipts</b>
+        <span id="rcDropSub"></span>
+      </label>
+      <div id="rcUploadMsg"></div>
+      <div class="stat-grid" id="rcStats"></div>
+      <div class="rc-bar">
+        <input class="search-bar" id="rcSearch" placeholder="Search store, category, job, notes…" oninput="rcRenderList()">
+        <select id="rcFilter" aria-label="Filter by category" onchange="rcRenderList()"></select>
+      </div>
+      <div id="rcList"></div>
+      <div id="rcCats"></div>
+      <div class="action-bar" style="margin-top:22px;">
+        <button class="btn" id="rcZipBtn" onclick="rcExportZip()">⬇ Download everything for taxes</button>
+        <button class="btn-2" onclick="rcExportCSV()">⬇ Spreadsheet only</button>
+        <button class="btn-o" onclick="rcSignOut()">Sign out of receipts</button>
+      </div>
+    </div>
+  </div>
+
 </div>
 
 <!-- JOB MODAL -->
@@ -435,6 +491,17 @@ tr.clickable:hover td{background:var(--rag-forest-10);}
       <button class="close" onclick="document.getElementById('docOverlay').classList.remove('open')">×</button>
     </div>
     <div class="modal-body" id="docBody"></div>
+  </div>
+</div>
+
+<!-- RECEIPT MODAL -->
+<div class="overlay" id="rcOverlay">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="rcTitle">Receipt</h2>
+      <button class="close" aria-label="Close" onclick="rcClose()">×</button>
+    </div>
+    <div class="modal-body" id="rcBody"></div>
   </div>
 </div>
 
@@ -1561,6 +1628,362 @@ function printInvoice(){
   w.document.close();
 }
 
+
+// ================================================================
+// RECEIPTS — private, for tax season
+// Kept in a different database from the jobs, behind a real sign-in. The key
+// below only names the project: the database itself refuses anyone who isn't
+// signed in and on the receipts access list.
+// ================================================================
+const RC_URL = "https://nyhyczqmmwrjuzbdeaqr.supabase.co";
+const RC_KEY = "sb_publishable_VR88qFHyBvYF-ISr5k5Hqg_1nvdaJx4";
+const RC_BUCKET = 'rag-receipts';
+const RC_STORE = 'rag-receipts-session';
+const RC_CATS = ['Materials & supplies','Tools & equipment','Gas & vehicle','Dump & disposal fees','Contractors & labor',
+  'Advertising','Insurance & licenses','Phone & software','Office supplies','Meals','Other'];
+const R = { list:[], year:null, loaded:false, busy:false, openId:null };
+
+// --- Sign-in ---
+function rcSession(){ try{ return JSON.parse(localStorage.getItem(RC_STORE)); }catch(e){ return null; } }
+function rcKeep(d){
+  localStorage.setItem(RC_STORE, JSON.stringify({ access:d.access_token, refresh:d.refresh_token, until:Date.now()+(d.expires_in-60)*1000 }));
+}
+async function rcAuth(grant, body){
+  const res = await fetch(RC_URL+'/auth/v1/token?grant_type='+grant, {
+    method:'POST', headers:{'apikey':RC_KEY,'Content-Type':'application/json'}, body:JSON.stringify(body)
+  });
+  const d = await res.json().catch(()=>({}));
+  if (!res.ok){ const e = new Error(d.msg||d.error_description||'Sign-in failed'); e.status=res.status; e.code=d.error_code; throw e; }
+  rcKeep(d);
+  return d.access_token;
+}
+let rcRefreshing = null;
+async function rcToken(){
+  const s = rcSession();
+  if (!s) throw rcSignedOut();
+  if (Date.now() < s.until) return s.access;
+  // one refresh at a time: a refresh token only works once
+  if (!rcRefreshing) rcRefreshing = rcAuth('refresh_token', {refresh_token:s.refresh}).catch(err=>{
+    if (err.status===400 || err.status===401 || err.status===403) throw rcSignedOut();
+    throw err;
+  }).finally(()=>{ rcRefreshing=null; });
+  return rcRefreshing;
+}
+function rcSignedOut(){
+  localStorage.removeItem(RC_STORE);
+  R.list=[]; R.loaded=false; rcClose(); rcShow(false);
+  const e = new Error('Please sign in again'); e.signedOut = true; return e;
+}
+async function rcFetch(path, opts){
+  opts = opts || {};
+  const res = await fetch(RC_URL+path, Object.assign({}, opts, {
+    headers: Object.assign({'apikey':RC_KEY, 'Authorization':'Bearer '+(await rcToken())}, opts.headers||{})
+  }));
+  if (res.status===401) throw rcSignedOut();
+  if (!res.ok){ const e = new Error((await res.text()).slice(0,200)); e.status=res.status; throw e; }
+  return res;
+}
+async function rcDb(path, method, body){
+  const res = await rcFetch('/rest/v1/'+path, {
+    method: method||'GET', headers:{'Content-Type':'application/json','Prefer':'return=representation'},
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const t = await res.text();
+  return t ? JSON.parse(t) : null;
+}
+function rcShow(on){
+  document.getElementById('rcMain').style.display = on ? 'block' : 'none';
+  document.getElementById('rcSignIn').style.display = on ? 'none' : 'block';
+}
+function rcSignMsg(m){ const e=document.getElementById('rcSignErr'); e.textContent=m; e.style.display=m?'block':'none'; }
+async function rcSignIn(ev){
+  ev.preventDefault();
+  const btn = document.getElementById('rcSignBtn'); btn.disabled = true; rcSignMsg('');
+  try{
+    await rcAuth('password', {email:document.getElementById('rcEmail').value.trim(), password:document.getElementById('rcPass').value});
+    document.getElementById('rcPass').value = '';
+    await openReceipts();
+  }catch(err){
+    rcSignMsg(err.code==='invalid_credentials' ? 'That email and password don\'t match. Try again.'
+      : err.status===429 ? 'Too many tries. Wait a minute and try again.'
+      : err.status ? err.message : 'Could not reach the receipts. Check your connection and try again.');
+  }finally{ btn.disabled = false; }
+}
+async function rcSignOut(){
+  try{ await rcFetch('/auth/v1/logout?scope=local', {method:'POST'}); }catch(e){}
+  rcSignedOut();
+}
+
+// --- Load ---
+async function openReceipts(){
+  if (!rcSession()){ rcShow(false); return; }
+  try{
+    const access = await rcDb('rag_receipt_access?select=name');
+    if (!access.length){
+      rcSignedOut();
+      rcSignMsg('You\'re signed in, but this login hasn\'t been given access to receipts yet.');
+      return;
+    }
+    // 1,000 rows is the most the database returns at once
+    let all = [], page;
+    do {
+      page = await rcDb('rag_receipts?select=*&order=receipt_date.desc.nullsfirst,created_at.desc,id&limit=1000&offset='+all.length);
+      all = all.concat(page);
+    } while (page.length===1000);
+    R.list = all; R.loaded = true;
+    if (!R.year){ const n=new Date(); R.year = n.getFullYear() - (n.getMonth()<4 ? 1 : 0); }  // Jan–Apr: still finishing last year
+    rcSignMsg(''); rcShow(true); rcRender();
+  }catch(err){
+    console.error(err);
+    if (!err.signedOut) toast('Could not load receipts. Check your connection.');
+  }
+}
+
+// --- Show ---
+function rcYear(){ return R.list.filter(r=>r.tax_year===R.year); }
+function rcMissing(r){ return !r.receipt_date || !r.store || r.amount==null || !r.category; }
+function rcSetYear(y){ R.year=y; rcRender(); }
+function rcRender(){
+  const now = new Date().getFullYear();
+  const years = [...new Set(R.list.map(r=>r.tax_year).concat([now-1, now, R.year]))].sort();
+  document.getElementById('rcYears').innerHTML = years.map(y=>
+    '<button class="yr-btn'+(y===R.year?' on':'')+'" onclick="rcSetYear('+y+')">'+y+'</button>').join('');
+  document.getElementById('rcDropTitle').textContent = '📷 Add receipts to '+R.year;
+  document.getElementById('rcDropSub').textContent = 'Take a photo, or pick as many photos and PDFs as you like. You can fill in the details later.';
+  const list = rcYear(), todo = list.filter(rcMissing).length;
+  document.getElementById('rcStats').innerHTML =
+    '<div class="stat"><div class="num">'+list.length+'</div><div class="lbl">Receipts in '+R.year+'</div></div>'+
+    '<div class="stat money"><div class="num">'+money(list.reduce((s,r)=>s+num(r.amount),0))+'</div><div class="lbl">Total entered</div></div>'+
+    '<div class="stat'+(todo?' clickable" onclick="rcNext()" title="Fill in the next one':'')+'"><div class="num">'+todo+'</div><div class="lbl">Still need details'+(todo?' ▸':'')+'</div></div>';
+  const sel = document.getElementById('rcFilter'), was = sel.value;
+  sel.innerHTML = '<option value="">All categories</option><option value="todo">Needs details</option>'+
+    RC_CATS.map(c=>'<option>'+esc(c)+'</option>').join('');
+  sel.value = was;
+  const by = {}; list.forEach(r=>{ const k=r.category||'No category yet'; (by[k]=by[k]||{n:0,t:0}).n++; by[k].t+=num(r.amount); });
+  document.getElementById('rcCats').innerHTML = list.length ? '<h3 style="margin:26px 0 10px;">'+R.year+' by category</h3><div class="tbl-wrap rc-cats"><table><thead><tr><th>Category</th><th>Receipts</th><th>Total</th></tr></thead><tbody>'+
+    Object.keys(by).sort((a,b)=>by[b].t-by[a].t).map(k=>'<tr><td>'+esc(k)+'</td><td>'+by[k].n+'</td><td>'+money(by[k].t)+'</td></tr>').join('')+'</tbody></table></div>' : '';
+  rcRenderList();
+}
+function rcRenderList(){
+  const q = document.getElementById('rcSearch').value.trim().toLowerCase(), f = document.getElementById('rcFilter').value;
+  const list = rcYear().filter(r=>
+    (!f || (f==='todo' ? rcMissing(r) : r.category===f)) &&
+    (!q || [r.store,r.category,r.job_label,r.notes,r.file_name,r.amount].join(' ').toLowerCase().includes(q)));
+  document.getElementById('rcList').innerHTML = list.length ? list.map(r=>
+    '<div class="job-row" role="button" tabindex="0" onclick="rcOpen(\''+r.id+'\')" onkeydown="if(event.key===\'Enter\')this.click()">'+
+      '<div class="job-main"><div class="job-name">'+esc(r.store||r.file_name)+'</div>'+
+      '<div class="job-sub">'+esc([r.category,r.job_label,r.notes].filter(Boolean).join(' · ')||'No details yet')+'</div></div>'+
+      (rcMissing(r)?'<span class="pill new">Needs details</span>':'')+
+      '<div class="job-meta"><div class="job-price">'+money(r.amount)+'</div><div class="job-date">'+(r.receipt_date?fdate(r.receipt_date):'No date')+'</div></div>'+
+    '</div>').join('')
+    : '<p style="color:var(--rag-gray);">'+(rcYear().length?'Nothing matches that.':'No '+R.year+' receipts yet. Add your first one above.')+'</p>';
+}
+
+// --- Upload ---
+const RC_EXT = {jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',heic:'image/heic',heif:'image/heif',pdf:'application/pdf'};
+async function rcHash(blob){
+  const h = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+  return [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+// Phone photos run 3–10 MB. Shrink them to a size that still reads clearly, so the free storage lasts.
+async function rcShrink(file, type){
+  if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(type) || file.size < 1200000) return {blob:file, type:type};
+  try{
+    const bmp = await createImageBitmap(file, {imageOrientation:'from-image'});
+    const k = Math.min(1, 2600/Math.max(bmp.width, bmp.height));
+    if (Math.min(bmp.width, bmp.height)*k < 900 && k<1) return {blob:file, type:type};   // long, thin receipt: keep it sharp
+    const c = document.createElement('canvas'); c.width=Math.round(bmp.width*k); c.height=Math.round(bmp.height*k);
+    const x = c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(bmp,0,0,c.width,c.height);
+    const b = await new Promise(r=>c.toBlob(r,'image/jpeg',0.85));
+    return b && b.size<file.size ? {blob:b, type:'image/jpeg'} : {blob:file, type:type};
+  }catch(e){ return {blob:file, type:type}; }
+}
+async function rcUpload(files){
+  files = [...files];
+  document.getElementById('rcFiles').value = '';
+  if (!files.length) return;
+  if (R.busy){ toast('Still uploading the last batch'); return; }
+  R.busy = true;
+  const year = R.year, msg = document.getElementById('rcUploadMsg'), bad = [];
+  let done = 0, dup = 0;
+  for (let i=0; i<files.length; i++){
+    const f = files[i];
+    msg.innerHTML = '<div class="calc-line" style="margin-bottom:18px;">Uploading '+(i+1)+' of '+files.length+'… keep this page open.</div>';
+    try{
+      const type = f.type || RC_EXT[f.name.split('.').pop().toLowerCase()] || '';
+      if (!/^image\//.test(type) && type!=='application/pdf'){ bad.push(f.name+' (not a photo or PDF)'); continue; }
+      const hash = await rcHash(f);
+      if (R.list.some(r=>r.file_hash===hash)){ dup++; continue; }
+      const s = await rcShrink(f, type);
+      if (s.blob.size > 20971520){ bad.push(f.name+' (over 20 MB)'); continue; }
+      const ext = Object.keys(RC_EXT).find(k=>RC_EXT[k]===s.type) || 'img';
+      const path = crypto.randomUUID()+'.'+ext;
+      await rcFetch('/storage/v1/object/'+RC_BUCKET+'/'+path, {method:'POST', headers:{'Content-Type':s.type}, body:s.blob});
+      try{
+        const row = await rcDb('rag_receipts','POST',{file_path:path, file_name:f.name, mime_type:s.type, file_hash:hash, tax_year:year});
+        R.list.unshift(row[0]); done++;
+      }catch(err){
+        await rcRemoveFile(path).catch(()=>{});
+        if (err.status===409) dup++; else throw err;
+      }
+    }catch(err){
+      console.error(err);
+      if (err.signedOut){ bad.push('You were signed out, so the rest did not upload'); break; }
+      bad.push(f.name);
+    }
+  }
+  R.busy = false;
+  const parts = [];
+  if (done) parts.push(done+' receipt'+(done>1?'s':'')+' saved to '+year+'.');
+  if (dup) parts.push(dup+' already here, so skipped.');
+  msg.innerHTML = (parts.length?'<div class="calc-line" style="margin-bottom:18px;">'+parts.join(' ')+'</div>':'')+
+    (bad.length?'<div class="warn-line" style="margin-bottom:18px;">Did not upload: '+esc(bad.join(', '))+'. Please try those again.</div>':'');
+  if (R.loaded) rcRender();
+}
+function rcRemoveFile(path){
+  return rcFetch('/storage/v1/object/'+RC_BUCKET, {method:'DELETE', headers:{'Content-Type':'application/json'}, body:JSON.stringify({prefixes:[path]})});
+}
+(function(){
+  const d = document.getElementById('rcDrop');
+  ['dragenter','dragover'].forEach(e=>d.addEventListener(e, ev=>{ ev.preventDefault(); d.classList.add('over'); }));
+  ['dragleave','drop'].forEach(e=>d.addEventListener(e, ev=>{ ev.preventDefault(); d.classList.remove('over'); }));
+  d.addEventListener('drop', ev=>rcUpload(ev.dataTransfer.files));
+})();
+
+// --- One receipt ---
+function rcClose(){ R.openId=null; document.getElementById('rcOverlay').classList.remove('open'); document.getElementById('rcBody').innerHTML=''; }
+function rcNext(){
+  const r = rcYear().find(rcMissing);
+  if (r) rcOpen(r.id); else { rcClose(); toast('All '+R.year+' receipts have their details'); }
+}
+function rcJobLabel(j){ return [j.client_name||'Unnamed', j.service_type, j.job_number].filter(Boolean).join(' · '); }
+async function rcOpen(id){
+  const r = R.list.find(x=>x.id===id); if (!r) return;
+  R.openId = id;
+  document.getElementById('rcTitle').textContent = r.store || 'Receipt details';
+  const stores = [...new Set(R.list.map(x=>x.store).filter(Boolean))].sort();
+  const jobs = S.jobs.slice();
+  const known = jobs.some(j=>j.id===r.job_id);
+  document.getElementById('rcBody').innerHTML =
+    '<div class="m-section rc-view" id="rcView"><p style="color:var(--rag-gray);">Opening the receipt…</p></div>'+
+    '<form class="m-section" onsubmit="rcSave(event)"><div class="f-grid">'+
+      '<div class="f"><label for="rcfDate">Date on the receipt</label><input id="rcfDate" type="date" min="2000-01-01" max="2100-12-31" value="'+esc(r.receipt_date||'')+'"></div>'+
+      '<div class="f"><label for="rcfStore">Store or company</label><input id="rcfStore" list="rcStores" value="'+esc(r.store||'')+'"><datalist id="rcStores">'+stores.map(s=>'<option value="'+esc(s)+'">').join('')+'</datalist></div>'+
+      '<div class="f"><label for="rcfAmount">Total ($)</label><input id="rcfAmount" type="number" step="0.01" inputmode="decimal" value="'+esc(r.amount==null?'':r.amount)+'"></div>'+
+      '<div class="f"><label for="rcfCat">Category</label><select id="rcfCat"><option value="">Choose one…</option>'+RC_CATS.map(c=>'<option'+(c===r.category?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select></div>'+
+      '<div class="f"><label for="rcfJob">For a job? (optional)</label><select id="rcfJob"><option value="">Not for one job</option>'+
+        (r.job_id && !known ? '<option value="'+esc(r.job_id)+'" selected>'+esc(r.job_label||'Earlier job')+'</option>' : '')+
+        jobs.map(j=>'<option value="'+esc(j.id)+'"'+(j.id===r.job_id?' selected':'')+'>'+esc(rcJobLabel(j))+'</option>').join('')+'</select></div>'+
+      '<div class="f"><label for="rcfNotes">Notes (optional)</label><input id="rcfNotes" value="'+esc(r.notes||'')+'"></div>'+
+    '</div><div class="action-bar" style="margin-top:14px;">'+
+      '<button class="btn" type="submit" value="next">Save &amp; next</button>'+
+      '<button class="btn-o" type="submit" value="close">Save &amp; close</button>'+
+      '<button class="btn-danger" type="button" onclick="rcDelete()">Delete</button>'+
+    '</div></form>';
+  const ov = document.getElementById('rcOverlay'); ov.classList.add('open'); ov.scrollTop = 0;
+  let html;
+  try{
+    const d = await (await rcFetch('/storage/v1/object/sign/'+RC_BUCKET+'/'+r.file_path, {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({expiresIn:900})
+    })).json();
+    const u = esc(RC_URL+'/storage/v1'+d.signedURL);
+    const link = '<a href="'+u+'" target="_blank" rel="noopener">Open full size</a>';
+    html = r.mime_type==='application/pdf' ? '<p>📄 '+esc(r.file_name)+'</p>'+link.replace('full size','the PDF')
+      : '<img src="'+u+'" alt="Receipt" onerror="this.remove()"><p style="margin:8px 0 0;">'+link+'</p>';
+  }catch(err){ html = '<p>Could not open the picture. Check your connection and try again.</p>'; }
+  if (R.openId===id) document.getElementById('rcView').innerHTML = html;
+}
+async function rcSave(ev){
+  ev.preventDefault();
+  const id = R.openId, r = R.list.find(x=>x.id===id), g = k=>document.getElementById(k).value.trim();
+  const next = !(ev.submitter && ev.submitter.value==='close');
+  const job = g('rcfJob'), j = S.jobs.find(x=>x.id===job), amt = g('rcfAmount'), date = g('rcfDate');
+  const up = { receipt_date:date||null, store:g('rcfStore')||null, amount:amt===''?null:Number(amt), category:g('rcfCat')||null,
+    notes:g('rcfNotes')||null, job_id:job||null, job_label:job?(j?rcJobLabel(j):r.job_label):null,
+    tax_year: date ? +date.slice(0,4) : r.tax_year };   // the date decides the tax year
+  const btns = document.querySelectorAll('#rcBody button'); btns.forEach(b=>b.disabled=true);
+  try{
+    const rows = await rcDb('rag_receipts?id=eq.'+id, 'PATCH', up);
+    if (!rows.length) throw new Error('Receipt not found');
+    Object.assign(r, rows[0]);
+    rcRender();
+    toast(up.tax_year!==R.year ? 'Saved. Moved to '+up.tax_year+' to match its date' : 'Receipt saved');
+    if (next) rcNext(); else rcClose();
+  }catch(err){
+    console.error(err); btns.forEach(b=>b.disabled=false);
+    if (!err.signedOut) toast('Did not save. Check your connection and try again.');
+  }
+}
+async function rcDelete(){
+  const id = R.openId, r = R.list.find(x=>x.id===id);
+  if (!confirm('Delete this receipt for good? The picture is deleted too.')) return;
+  try{
+    await rcDb('rag_receipts?id=eq.'+id, 'DELETE');
+    await rcRemoveFile(r.file_path).catch(e=>console.error(e));
+    R.list = R.list.filter(x=>x.id!==id);
+    rcClose(); rcRender(); toast('Receipt deleted');
+  }catch(err){ console.error(err); if (!err.signedOut) toast('Did not delete. Try again.'); }
+}
+
+// --- Hand-off to the tax preparer ---
+function rcFileName(r, i){
+  const clean = s=>String(s).replace(/[^A-Za-z0-9 .&'-]+/g,' ').trim().slice(0,40);
+  return String(i+1).padStart(3,'0')+' '+(r.receipt_date||'no date')+' '+clean(r.store||'unknown store')+
+    (r.amount==null?'':' $'+Number(r.amount).toFixed(2))+'.'+r.file_path.split('.').pop();
+}
+function rcSorted(){ return rcYear().sort((a,b)=>(a.receipt_date||'9').localeCompare(b.receipt_date||'9') || a.id.localeCompare(b.id)); }
+function rcCsv(list){
+  const cell = v=>{ v = v==null?'':String(v); if (/^[=+@\t]|^-(?!\d)/.test(v)) v="'"+v; return '"'+v.replace(/"/g,'""')+'"'; };
+  return '\ufeff'+[['Date','Store','Total','Category','Job','Notes','File']].concat(list.map((r,i)=>
+    [r.receipt_date, r.store, r.amount==null?'':Number(r.amount).toFixed(2), r.category, r.job_label, r.notes, rcFileName(r,i)]))
+    .map(row=>row.map(cell).join(',')).join('\r\n');
+}
+function rcDownload(blob, name){
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 60000);
+}
+function rcExportCSV(){
+  const list = rcSorted(); if (!list.length){ toast('No '+R.year+' receipts yet'); return; }
+  rcDownload(new Blob([rcCsv(list)],{type:'text/csv'}), 'RAG-receipts-'+R.year+'.csv');
+}
+async function rcExportZip(){
+  const list = rcSorted(), year = R.year, btn = document.getElementById('rcZipBtn'), label = btn.textContent;
+  if (!list.length){ toast('No '+year+' receipts yet'); return; }
+  btn.disabled = true;
+  try{
+    const files = [{name:'Receipts '+year+'.csv', data:new TextEncoder().encode(rcCsv(list))}];
+    for (let i=0; i<list.length; i++){
+      btn.textContent = 'Gathering '+(i+1)+' of '+list.length+'…';
+      const res = await rcFetch('/storage/v1/object/authenticated/'+RC_BUCKET+'/'+list[i].file_path);
+      files.push({name:'Receipts/'+rcFileName(list[i],i), data:new Uint8Array(await res.arrayBuffer())});
+    }
+    rcDownload(rcZip(files), 'RAG-receipts-'+year+'.zip');
+    toast('Downloaded '+list.length+' receipts');
+  }catch(err){ console.error(err); if (!err.signedOut) toast('The download stopped partway. Please try again.'); }
+  finally{ btn.disabled = false; btn.textContent = label; }
+}
+// A plain .zip with no compression: photos and PDFs are already compressed.
+function rcZip(files){
+  const table = Array.from({length:256},(_,n)=>{ for(let k=0;k<8;k++) n = n&1 ? 0xEDB88320^(n>>>1) : n>>>1; return n>>>0; });
+  const crc = d=>{ let c=~0; for(let i=0;i<d.length;i++) c = table[(c^d[i])&255]^(c>>>8); return ~c>>>0; };
+  const t = new Date(), date = ((t.getFullYear()-1980)<<9)|((t.getMonth()+1)<<5)|t.getDate(), time = (t.getHours()<<11)|(t.getMinutes()<<5);
+  const body=[], dir=[]; let at=0, dirSize=0;
+  files.forEach(f=>{
+    const name = new TextEncoder().encode(f.name);
+    const common = [[2,20],[2,0x800],[2,0],[2,time],[2,date],[4,crc(f.data)],[4,f.data.length],[4,f.data.length],[2,name.length],[2,0]];
+    const head = rcBytes([[4,0x04034b50]].concat(common));
+    const entry = rcBytes([[4,0x02014b50],[2,20]].concat(common,[[2,0],[2,0],[2,0],[4,0],[4,at]]));
+    body.push(head,name,f.data); dir.push(entry,name);
+    at += head.length+name.length+f.data.length; dirSize += entry.length+name.length;
+  });
+  const end = rcBytes([[4,0x06054b50],[2,0],[2,0],[2,files.length],[2,files.length],[4,dirSize],[4,at],[2,0]]);
+  return new Blob(body.concat(dir,[end]), {type:'application/zip'});
+}
+function rcBytes(parts){
+  const v = new DataView(new ArrayBuffer(parts.reduce((s,p)=>s+p[0],0))); let i=0;
+  parts.forEach(p=>{ p[0]===2 ? v.setUint16(i,p[1],true) : v.setUint32(i,p[1],true); i+=p[0]; });
+  return new Uint8Array(v.buffer);
+}
 </script>
 </body>
 </html>
