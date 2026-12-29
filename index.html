@@ -297,6 +297,10 @@ tr.clickable:hover td{background:var(--rag-forest-10);}
 .rc-drop span{font-size:14px; color:var(--rag-gray);}
 .rc-drop input{position:absolute; width:1px; height:1px; opacity:0;}
 .rc-cats td:last-child,.rc-cats th:last-child{text-align:right;}
+.pill.look{background:#F7E7E5; color:#8a2f2f; border:1px solid #c9a09a;}
+.rc-text{white-space:pre-wrap; overflow-wrap:anywhere; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:13px; margin:10px 0 0;}
+.rc-items{margin-bottom:12px;}
+.rc-items td:last-child,.rc-items th:last-child{text-align:right;}
 .rc-view{text-align:center;}
 .rc-view img{max-width:100%; max-height:60vh; border-radius:8px; border:1px solid #CFC8B8;}
 
@@ -453,7 +457,7 @@ tr.clickable:hover td{background:var(--rag-forest-10);}
       <div id="rcUploadMsg"></div>
       <div class="stat-grid" id="rcStats"></div>
       <div class="rc-bar">
-        <input class="search-bar" id="rcSearch" placeholder="Search store, category, job, notes…" oninput="rcRenderList()">
+        <input class="search-bar" id="rcSearch" placeholder="Search store, items, job, notes…" oninput="rcRenderList()">
         <select id="rcFilter" aria-label="Filter by category" onchange="rcRenderList()"></select>
       </div>
       <div id="rcList"></div>
@@ -1732,7 +1736,22 @@ async function openReceipts(){
 
 // --- Show ---
 function rcYear(){ return R.list.filter(r=>r.tax_year===R.year); }
-function rcMissing(r){ return !r.receipt_date || !r.store || r.amount==null || !r.category; }
+const RC_WHY = { blurry:'Hard to read', cut_off:'Part of it is cut off', several:'More than one receipt in the photo', not_receipt:'May not be a receipt',
+  other_year:'The date is from another year', unsure:'Some details are a best guess', unreadable:'Could not be read', wrong_format:'Photo can\'t be read' };
+function rcPending(r){ return r.read_status==='waiting' && !r.checked && rcWhy(r).some(w=>w.startsWith('Missing')); }
+// Reasons to look at a receipt again. Missing details always count; the rest stop once someone has checked and saved it.
+function rcWhy(r){
+  const why = [];
+  if (!r.checked){
+    (r.flags||[]).forEach(f=>why.push(RC_WHY[f]||f));
+    if (r.store && r.receipt_date && r.amount!=null && R.list.some(o=>o.id!==r.id && o.receipt_date===r.receipt_date && Number(o.amount)===Number(r.amount)
+      && (o.store||'').toLowerCase()===r.store.toLowerCase())) why.push('Possible duplicate');
+  }
+  const none = [!r.store&&'store', !r.receipt_date&&'date', r.amount==null&&'total', !r.category&&'category'].filter(Boolean);
+  if (none.length) why.push('Missing '+none.join(', '));
+  return why;
+}
+function rcLook(r){ return rcWhy(r).length>0; }
 function rcSetYear(y){ R.year=y; rcRender(); }
 function rcRender(){
   const now = new Date().getFullYear();
@@ -1741,13 +1760,13 @@ function rcRender(){
     '<button class="yr-btn'+(y===R.year?' on':'')+'" onclick="rcSetYear('+y+')">'+y+'</button>').join('');
   document.getElementById('rcDropTitle').textContent = '📷 Add receipts to '+R.year;
   document.getElementById('rcDropSub').textContent = 'Take a photo, or pick as many photos and PDFs as you like. You can fill in the details later.';
-  const list = rcYear(), todo = list.filter(rcMissing).length;
+  const list = rcYear(), todo = list.filter(rcLook).length;
   document.getElementById('rcStats').innerHTML =
     '<div class="stat"><div class="num">'+list.length+'</div><div class="lbl">Receipts in '+R.year+'</div></div>'+
     '<div class="stat money"><div class="num">'+money(list.reduce((s,r)=>s+num(r.amount),0))+'</div><div class="lbl">Total entered</div></div>'+
-    '<div class="stat'+(todo?' clickable" onclick="rcNext()" title="Fill in the next one':'')+'"><div class="num">'+todo+'</div><div class="lbl">Still need details'+(todo?' ▸':'')+'</div></div>';
+    '<div class="stat'+(todo?' clickable" onclick="rcNext()" title="Open the next one':'')+'"><div class="num">'+todo+'</div><div class="lbl">Need a look'+(todo?' ▸':'')+'</div></div>';
   const sel = document.getElementById('rcFilter'), was = sel.value;
-  sel.innerHTML = '<option value="">All categories</option><option value="todo">Needs details</option>'+
+  sel.innerHTML = '<option value="">All categories</option><option value="todo">Needs a look</option>'+
     RC_CATS.map(c=>'<option>'+esc(c)+'</option>').join('');
   sel.value = was;
   const by = {}; list.forEach(r=>{ const k=r.category||'No category yet'; (by[k]=by[k]||{n:0,t:0}).n++; by[k].t+=num(r.amount); });
@@ -1758,13 +1777,14 @@ function rcRender(){
 function rcRenderList(){
   const q = document.getElementById('rcSearch').value.trim().toLowerCase(), f = document.getElementById('rcFilter').value;
   const list = rcYear().filter(r=>
-    (!f || (f==='todo' ? rcMissing(r) : r.category===f)) &&
-    (!q || [r.store,r.category,r.job_label,r.notes,r.file_name,r.amount].join(' ').toLowerCase().includes(q)));
+    (!f || (f==='todo' ? rcLook(r) : r.category===f)) &&
+    (!q || [r.store,r.category,r.job_label,r.notes,r.file_name,r.amount,r.payment_method,r.full_text].join(' ').toLowerCase().includes(q)));
   document.getElementById('rcList').innerHTML = list.length ? list.map(r=>
     '<div class="job-row" role="button" tabindex="0" onclick="rcOpen(\''+r.id+'\')" onkeydown="if(event.key===\'Enter\')this.click()">'+
       '<div class="job-main"><div class="job-name">'+esc(r.store||r.file_name)+'</div>'+
-      '<div class="job-sub">'+esc([r.category,r.job_label,r.notes].filter(Boolean).join(' · ')||'No details yet')+'</div></div>'+
-      (rcMissing(r)?'<span class="pill new">Needs details</span>':'')+
+      '<div class="job-sub">'+esc([r.category,r.job_label,r.notes].filter(Boolean).join(' · ')||'No details yet')+'</div>'+
+        (rcLook(r)&&!rcPending(r)?'<div class="job-sub" style="color:#8a2f2f;">'+esc(rcWhy(r).join(' · '))+'</div>':'')+'</div>'+
+      (rcPending(r)?'<span class="pill new">Not filled in yet</span>':rcLook(r)?'<span class="pill look">Needs a look</span>':'')+
       '<div class="job-meta"><div class="job-price">'+money(r.amount)+'</div><div class="job-date">'+(r.receipt_date?fdate(r.receipt_date):'No date')+'</div></div>'+
     '</div>').join('')
     : '<p style="color:var(--rag-gray);">'+(rcYear().length?'Nothing matches that.':'No '+R.year+' receipts yet. Add your first one above.')+'</p>';
@@ -1781,8 +1801,8 @@ async function rcShrink(file, type){
   if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(type) || file.size < 1200000) return {blob:file, type:type};
   try{
     const bmp = await createImageBitmap(file, {imageOrientation:'from-image'});
-    const k = Math.min(1, 2600/Math.max(bmp.width, bmp.height));
-    if (Math.min(bmp.width, bmp.height)*k < 900 && k<1) return {blob:file, type:type};   // long, thin receipt: keep it sharp
+    const long = Math.max(bmp.width, bmp.height), short = Math.min(bmp.width, bmp.height);
+    const k = Math.min(1, Math.max(2600/long, Math.min(900/short, 7500/long)));   // long, thin receipts keep more detail
     const c = document.createElement('canvas'); c.width=Math.round(bmp.width*k); c.height=Math.round(bmp.height*k);
     const x = c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(bmp,0,0,c.width,c.height);
     const b = await new Promise(r=>c.toBlob(r,'image/jpeg',0.85));
@@ -1861,11 +1881,41 @@ function rcRemoveFile(path){
   d.addEventListener('drop', ev=>rcDropped(ev.dataTransfer).then(rcUpload).catch(e=>{ console.error(e); toast('Could not read that folder. Use the folder button instead.'); }));
 })();
 
+// A clearer photo for the same receipt. It goes back in line to be read.
+async function rcReplace(files){
+  const f = files[0], id = R.openId, r = R.list.find(x=>x.id===id); if (!f || !r) return;
+  const btns = document.querySelectorAll('#rcBody button'); btns.forEach(b=>b.disabled=true);
+  toast('Uploading the new photo…');
+  let path;
+  try{
+    const type = f.type || RC_EXT[f.name.split('.').pop().toLowerCase()] || '';
+    const s = await rcShrink(f, type), old = r.file_path;
+    path = crypto.randomUUID()+'.'+(Object.keys(RC_EXT).find(k=>RC_EXT[k]===s.type) || 'img');
+    await rcFetch('/storage/v1/object/'+RC_BUCKET+'/'+path, {method:'POST', headers:{'Content-Type':s.type}, body:s.blob});
+    const rows = await rcDb('rag_receipts?id=eq.'+id, 'PATCH', {file_path:path, file_name:f.name, mime_type:s.type, file_hash:await rcHash(f),
+      read_status:'waiting', flags:[], flag_note:null, checked:false});
+    if (!rows.length) throw new Error('Receipt not found');
+    Object.assign(r, rows[0]);
+    rcRemoveFile(old).catch(e=>console.error(e));
+    rcClose(); rcRender(); toast('Photo replaced');
+  }catch(err){
+    console.error(err); btns.forEach(b=>b.disabled=false);
+    if (path && r.file_path!==path) rcRemoveFile(path).catch(()=>{});
+    if (!err.signedOut) toast(err.status===409 ? 'That photo is already saved as another receipt' : 'Could not replace the photo. Try again.');
+  }
+}
+
 // --- One receipt ---
+// The fields a person can type, as they stand in the open form
+function rcForm(){
+  const g = k=>document.getElementById(k).value.trim(), amt = g('rcfAmount');
+  return { receipt_date:g('rcfDate')||null, store:g('rcfStore')||null, amount:amt===''?null:Number(amt), category:g('rcfCat')||null, notes:g('rcfNotes')||null, job_id:g('rcfJob')||null };
+}
+function rcChanged(r, was){ const f = rcForm(); return Object.keys(f).filter(k=>String(f[k]??'')!==String(was[k]??'')); }
 function rcClose(){ R.openId=null; document.getElementById('rcOverlay').classList.remove('open'); document.getElementById('rcBody').innerHTML=''; }
 function rcNext(){
-  const r = rcYear().find(rcMissing);
-  if (r) rcOpen(r.id); else { rcClose(); toast('All '+R.year+' receipts have their details'); }
+  const r = rcYear().find(rcLook);
+  if (r) rcOpen(r.id); else { rcClose(); toast('Nothing else in '+R.year+' needs a look'); }
 }
 function rcJobLabel(j){ return [j.client_name||'Unnamed', j.service_type, j.job_number].filter(Boolean).join(' · '); }
 async function rcOpen(id){
@@ -1877,6 +1927,7 @@ async function rcOpen(id){
   const known = jobs.some(j=>j.id===r.job_id);
   document.getElementById('rcBody').innerHTML =
     '<div class="m-section rc-view" id="rcView"><p style="color:var(--rag-gray);">Opening the receipt…</p></div>'+
+    (rcLook(r)?'<div class="warn-line" style="margin:0 0 16px;"><b>Needs a look:</b> '+esc(rcWhy(r).join('. '))+'.'+(r.flag_note&&!r.checked?'<br>'+esc(r.flag_note):'')+'<br>Fix what\'s wrong and save, or replace the photo with a better one. Saving marks it as checked.</div>':'')+
     '<form class="m-section" onsubmit="rcSave(event)"><div class="f-grid">'+
       '<div class="f"><label for="rcfDate">Date on the receipt</label><input id="rcfDate" type="date" min="2000-01-01" max="2100-12-31" value="'+esc(r.receipt_date||'')+'"></div>'+
       '<div class="f"><label for="rcfStore">Store or company</label><input id="rcfStore" list="rcStores" value="'+esc(r.store||'')+'"><datalist id="rcStores">'+stores.map(s=>'<option value="'+esc(s)+'">').join('')+'</datalist></div>'+
@@ -1890,7 +1941,15 @@ async function rcOpen(id){
       '<button class="btn" type="submit" value="next">Save &amp; next</button>'+
       '<button class="btn-o" type="submit" value="close">Save &amp; close</button>'+
       '<button class="btn-danger" type="button" onclick="rcDelete()">Delete</button>'+
-    '</div></form>';
+      '<button class="btn-2" type="button" onclick="document.getElementById(\'rcNew\').click()">Replace photo</button>'+
+      '<input type="file" id="rcNew" accept="image/*,application/pdf" style="display:none;" onchange="rcReplace(this.files)">'+
+    '</div></form>'+
+    (r.full_text ? '<div class="m-section"><h3>Digital copy</h3>'+
+      (r.items&&r.items.length ? '<div class="tbl-wrap rc-items"><table><thead><tr><th>Item</th><th>Price</th></tr></thead><tbody>'+
+        r.items.map(i=>'<tr><td>'+esc(i.name)+'</td><td>'+money(i.amount)+'</td></tr>').join('')+'</tbody></table></div>' : '')+
+      '<div class="kv"><div><b>Sales tax:</b> '+money(r.tax)+'</div><div><b>Paid with:</b> '+esc(r.payment_method||'—')+'</div></div>'+
+      '<details style="margin-top:12px;"><summary style="cursor:pointer; font-weight:600;">Everything on the receipt</summary><div class="rc-text">'+esc(r.full_text)+'</div></details></div>' : '');
+  R.opened = Object.assign({}, r);
   const ov = document.getElementById('rcOverlay'); ov.classList.add('open'); ov.scrollTop = 0;
   let html;
   try{
@@ -1906,19 +1965,20 @@ async function rcOpen(id){
 }
 async function rcSave(ev){
   ev.preventDefault();
-  const id = R.openId, r = R.list.find(x=>x.id===id), g = k=>document.getElementById(k).value.trim();
+  const id = R.openId, r = R.list.find(x=>x.id===id), form = rcForm();
   const next = !(ev.submitter && ev.submitter.value==='close');
-  const job = g('rcfJob'), j = S.jobs.find(x=>x.id===job), amt = g('rcfAmount'), date = g('rcfDate');
-  const up = { receipt_date:date||null, store:g('rcfStore')||null, amount:amt===''?null:Number(amt), category:g('rcfCat')||null,
-    notes:g('rcfNotes')||null, job_id:job||null, job_label:job?(j?rcJobLabel(j):r.job_label):null,
-    tax_year: date ? +date.slice(0,4) : r.tax_year };   // the date decides the tax year
+  // Send only what was changed, so details read in the meantime are kept
+  const up = { checked:true };
+  rcChanged(r, R.opened).forEach(k=>up[k]=form[k]);
+  if ('job_id' in up){ const j = S.jobs.find(x=>x.id===up.job_id); up.job_label = up.job_id ? (j?rcJobLabel(j):r.job_label) : null; }
+  if (up.receipt_date) up.tax_year = +up.receipt_date.slice(0,4);   // a date someone types decides the tax year
   const btns = document.querySelectorAll('#rcBody button'); btns.forEach(b=>b.disabled=true);
   try{
     const rows = await rcDb('rag_receipts?id=eq.'+id, 'PATCH', up);
     if (!rows.length) throw new Error('Receipt not found');
     Object.assign(r, rows[0]);
     rcRender();
-    toast(up.tax_year!==R.year ? 'Saved. Moved to '+up.tax_year+' to match its date' : 'Receipt saved');
+    toast(up.tax_year && up.tax_year!==R.year ? 'Saved. Moved to '+up.tax_year+' to match its date' : 'Receipt saved');
     if (next) rcNext(); else rcClose();
   }catch(err){
     console.error(err); btns.forEach(b=>b.disabled=false);
@@ -1945,8 +2005,9 @@ function rcFileName(r, i){
 function rcSorted(){ return rcYear().sort((a,b)=>(a.receipt_date||'9').localeCompare(b.receipt_date||'9') || a.id.localeCompare(b.id)); }
 function rcCsv(list){
   const cell = v=>{ v = v==null?'':String(v); if (/^[=+@\t]|^-(?!\d)/.test(v)) v="'"+v; return '"'+v.replace(/"/g,'""')+'"'; };
-  return '\ufeff'+[['Date','Store','Total','Category','Job','Notes','File']].concat(list.map((r,i)=>
-    [r.receipt_date, r.store, r.amount==null?'':Number(r.amount).toFixed(2), r.category, r.job_label, r.notes, rcFileName(r,i)]))
+  return '\ufeff'+[['Date','Store','Total','Sales tax','Category','Paid with','Items','Job','Notes','Needs a look','File']].concat(list.map((r,i)=>
+    [r.receipt_date, r.store, r.amount==null?'':Number(r.amount).toFixed(2), r.tax==null?'':Number(r.tax).toFixed(2), r.category, r.payment_method,
+     (r.items||[]).map(x=>x.name+(x.amount==null?'':' '+Number(x.amount).toFixed(2))).join('; '), r.job_label, r.notes, rcPending(r)?'Not filled in yet':rcWhy(r).join('; '), rcFileName(r,i)]))
     .map(row=>row.map(cell).join(',')).join('\r\n');
 }
 function rcDownload(blob, name){
@@ -1962,7 +2023,8 @@ async function rcExportZip(){
   if (!list.length){ toast('No '+year+' receipts yet'); return; }
   btn.disabled = true;
   try{
-    const files = [{name:'Receipts '+year+'.csv', data:new TextEncoder().encode(rcCsv(list))}];
+    const files = [{name:'Receipts '+year+'.csv', data:new TextEncoder().encode(rcCsv(list))},
+      {name:'Receipts '+year+' typed out.txt', data:new TextEncoder().encode('\ufeff'+list.map((r,i)=>'=== '+rcFileName(r,i)+' ===\r\n'+(r.full_text||'(not read)').replace(/\r?\n/g,'\r\n')).join('\r\n\r\n'))}];
     for (let i=0; i<list.length; i++){
       btn.textContent = 'Gathering '+(i+1)+' of '+list.length+'…';
       const res = await rcFetch('/storage/v1/object/authenticated/'+RC_BUCKET+'/'+list[i].file_path);
