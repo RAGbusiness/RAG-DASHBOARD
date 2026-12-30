@@ -1649,7 +1649,7 @@ const RC_BUCKET = 'rag-receipts';
 const RC_STORE = 'rag-receipts-session';
 const RC_CATS = ['Materials & supplies','Tools & equipment','Gas & vehicle','Dump & disposal fees','Contractors & labor',
   'Advertising','Insurance & licenses','Phone & software','Office supplies','Meals','Other'];
-const R = { list:[], year:null, loaded:false, busy:false, openId:null };
+const R = { list:[], parts:[], year:null, loaded:false, busy:false, openId:null };
 
 // --- Sign-in ---
 function rcSession(){ try{ return JSON.parse(sessionStorage.getItem(RC_STORE)); }catch(e){ return null; } }
@@ -1679,7 +1679,7 @@ async function rcToken(){
 }
 function rcSignedOut(msg){
   sessionStorage.removeItem(RC_STORE);
-  R.list=[]; R.loaded=false; rcClose(); rcShow('');
+  R.list=[]; R.parts=[]; R.loaded=false; rcClose(); rcShow('');
   document.getElementById('rcList').innerHTML = document.getElementById('rcCats').innerHTML = '';
   gate(true, msg||'You were signed out. Enter the password again.');
   const e = new Error('Signed out'); e.signedOut = true; return e;
@@ -1725,7 +1725,7 @@ async function openReceipts(){
       page = await rcDb('rag_receipts?select=*&order=receipt_date.desc.nullsfirst,created_at.desc,id&limit=1000&offset='+all.length);
       all = all.concat(page);
     } while (page.length===1000);
-    R.list = all; R.loaded = true;
+    R.list = all.filter(r=>!r.part_of); R.parts = all.filter(r=>r.part_of); R.loaded = true;
     if (!R.year){ const n=new Date(); R.year = n.getFullYear() - (n.getMonth()<4 ? 1 : 0); }  // Jan–Apr: still finishing last year
     rcShow(); rcRender();
   }catch(err){
@@ -1735,6 +1735,8 @@ async function openReceipts(){
 }
 
 // --- Show ---
+// Extra pictures of the same receipt. They belong to it and are never listed or counted on their own.
+function rcParts(r){ return R.parts.filter(p=>p.part_of===r.id); }
 function rcYear(){ return R.list.filter(r=>r.tax_year===R.year); }
 const RC_WHY = { blurry:'Hard to read', cut_off:'Part of it is cut off', several:'More than one receipt in the photo', not_receipt:'May not be a receipt',
   other_year:'The date is from another year', unsure:'Some details are a best guess', unreadable:'Could not be read', wrong_format:'Photo can\'t be read' };
@@ -1749,6 +1751,7 @@ function rcWhy(r){
   }
   const none = [!r.store&&'store', !r.receipt_date&&'date', r.amount==null&&'total', !r.category&&'category'].filter(Boolean);
   if (none.length) why.push('Missing '+none.join(', '));
+  if (r.amount!=null && !Number(r.amount)) why.push('Total is $0');
   return why;
 }
 function rcLook(r){ return rcWhy(r).length>0; }
@@ -1815,7 +1818,7 @@ async function rcUpload(files){
   if (R.busy){ toast('Still uploading the last batch'); return; }
   if (!files.length){ toast('No photos or PDFs in there'); return; }
   R.busy = true;
-  const year = R.year, msg = document.getElementById('rcUploadMsg'), bad = [], skip = [], queue = files.slice(), hashes = new Set(R.list.map(r=>r.file_hash));
+  const year = R.year, msg = document.getElementById('rcUploadMsg'), bad = [], skip = [], queue = files.slice(), hashes = new Set(R.list.concat(R.parts).map(r=>r.file_hash));
   let done = 0, dup = 0, seen = 0, out = false;
   const progress = ()=>{ msg.innerHTML = '<div class="calc-line" style="margin-bottom:18px;">Uploading… '+seen+' of '+files.length+' done. Keep this page open.</div>'; };
   progress();
@@ -1951,17 +1954,19 @@ async function rcOpen(id){
       '<details style="margin-top:12px;"><summary style="cursor:pointer; font-weight:600;">Everything on the receipt</summary><div class="rc-text">'+esc(r.full_text)+'</div></details></div>' : '');
   R.opened = Object.assign({}, r);
   const ov = document.getElementById('rcOverlay'); ov.classList.add('open'); ov.scrollTop = 0;
-  let html;
+  const html = (await Promise.all([r].concat(rcParts(r)).map(rcPicture))).join('');
+  if (R.openId===id) document.getElementById('rcView').innerHTML = html;
+}
+async function rcPicture(r){
   try{
     const d = await (await rcFetch('/storage/v1/object/sign/'+RC_BUCKET+'/'+r.file_path, {
       method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({expiresIn:900})
     })).json();
     const u = esc(RC_URL+'/storage/v1'+d.signedURL);
     const link = '<a href="'+u+'" target="_blank" rel="noopener">Open full size</a>';
-    html = r.mime_type==='application/pdf' ? '<p>📄 '+esc(r.file_name)+'</p>'+link.replace('full size','the PDF')
-      : '<img src="'+u+'" alt="Receipt" onerror="this.remove()"><p style="margin:8px 0 0;">'+link+'</p>';
-  }catch(err){ html = '<p>Could not open the picture. Check your connection and try again.</p>'; }
-  if (R.openId===id) document.getElementById('rcView').innerHTML = html;
+    return r.mime_type==='application/pdf' ? '<p>📄 '+esc(r.file_name)+'</p>'+link.replace('full size','the PDF')
+      : '<img src="'+u+'" alt="Receipt" onerror="this.remove()"><p style="margin:8px 0 16px;">'+link+'</p>';
+  }catch(err){ return '<p>Could not open the picture. Check your connection and try again.</p>'; }
 }
 async function rcSave(ev){
   ev.preventDefault();
@@ -1986,11 +1991,12 @@ async function rcSave(ev){
   }
 }
 async function rcDelete(){
-  const id = R.openId, r = R.list.find(x=>x.id===id);
-  if (!confirm('Delete this receipt for good? The picture is deleted too.')) return;
+  const id = R.openId, r = R.list.find(x=>x.id===id), parts = rcParts(r);
+  if (!confirm('Delete this receipt for good? '+(parts.length?'Its '+(parts.length+1)+' pictures are':'The picture is')+' deleted too.')) return;
   try{
     await rcDb('rag_receipts?id=eq.'+id, 'DELETE');
-    await rcRemoveFile(r.file_path).catch(e=>console.error(e));
+    for (const p of [r].concat(parts)) await rcRemoveFile(p.file_path).catch(e=>console.error(e));
+    R.parts = R.parts.filter(p=>p.part_of!==id);
     R.list = R.list.filter(x=>x.id!==id);
     rcClose(); rcRender(); toast('Receipt deleted');
   }catch(err){ console.error(err); if (!err.signedOut) toast('Did not delete. Try again.'); }
@@ -2027,8 +2033,12 @@ async function rcExportZip(){
       {name:'Receipts '+year+' typed out.txt', data:new TextEncoder().encode('\ufeff'+list.map((r,i)=>'=== '+rcFileName(r,i)+' ===\r\n'+(r.full_text||'(not read)').replace(/\r?\n/g,'\r\n')).join('\r\n\r\n'))}];
     for (let i=0; i<list.length; i++){
       btn.textContent = 'Gathering '+(i+1)+' of '+list.length+'…';
-      const res = await rcFetch('/storage/v1/object/authenticated/'+RC_BUCKET+'/'+list[i].file_path);
-      files.push({name:'Receipts/'+rcFileName(list[i],i), data:new Uint8Array(await res.arrayBuffer())});
+      const pics = [list[i]].concat(rcParts(list[i]));
+      for (let n=0; n<pics.length; n++){
+        const res = await rcFetch('/storage/v1/object/authenticated/'+RC_BUCKET+'/'+pics[n].file_path);
+        const name = rcFileName(Object.assign({}, list[i], {file_path:pics[n].file_path}), i);
+        files.push({name:'Receipts/'+(n ? name.replace(/(\.[^.]+)$/, ' picture '+(n+1)+'$1') : name), data:new Uint8Array(await res.arrayBuffer())});
+      }
     }
     rcDownload(rcZip(files), 'RAG-receipts-'+year+'.zip');
     toast('Downloaded '+list.length+' receipts');
